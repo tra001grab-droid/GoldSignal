@@ -1,5 +1,8 @@
 package com.chetra.goldsignal;
 
+import android.app.AppOpsManager;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -13,6 +16,7 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -24,7 +28,8 @@ import java.util.Locale;
 /**
  * Floating signal window drawn over other apps (e.g. MetaTrader 5).
  * Drag the top bar to move, tap the top bar to switch compact / full,
- * drag the corner (◢) to resize. ✕ hides it (monitoring keeps running).
+ * pinch with two fingers to resize. ✕ hides it (monitoring keeps running).
+ * With "Usage access" granted it only appears while MetaTrader 5 is on screen.
  */
 public class Overlay {
 
@@ -43,12 +48,18 @@ public class Overlay {
     private TextView tTitle, tSignal, tLevels, tInfo, tTimer, tCompact;
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
-    private boolean shown = false;
+    static final String MT5 = "net.metaquotes.metatrader5";
+
+    private boolean wanted = false;    // user wants the window on
+    private boolean attached = false;  // window currently added to the screen
     private boolean compact;
+    private String fgPkg = null;
+    private long lastQuery = 0;
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
+            updateVisibility();
             render();
             main.postDelayed(this, 1000);
         }
@@ -65,25 +76,73 @@ public class Overlay {
     }
 
     void show() {
-        if (shown || !allowed(ctx)) return;
-        build();
+        if (wanted || !allowed(ctx)) return;
+        if (root == null) build();
+        wanted = true;
+        updateVisibility();
+        main.removeCallbacks(ticker);
+        main.post(ticker);
+    }
+
+    void hide() {
+        wanted = false;
+        main.removeCallbacks(ticker);
+        detach();
+    }
+
+    boolean isShown() { return wanted; }
+
+    private void attach() {
+        if (attached) return;
         try {
             wm.addView(root, lp);
-            shown = true;
-            main.post(ticker);
+            attached = true;
         } catch (Exception ignored) {
         }
     }
 
-    void hide() {
-        main.removeCallbacks(ticker);
-        if (shown) {
-            try { wm.removeView(root); } catch (Exception ignored) {}
-        }
-        shown = false;
+    private void detach() {
+        if (!attached) return;
+        try { wm.removeView(root); } catch (Exception ignored) {}
+        attached = false;
     }
 
-    boolean isShown() { return shown; }
+    /** Show only while MT5 is in front (when usage access is granted). */
+    private void updateVisibility() {
+        if (!wanted) { detach(); return; }
+        boolean vis = !usageGranted(ctx) || MT5.equals(foreground());
+        if (vis) attach(); else detach();
+    }
+
+    static boolean usageGranted(Context c) {
+        try {
+            AppOpsManager ops = (AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), c.getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String foreground() {
+        try {
+            UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            long from = lastQuery == 0 ? now - 3_600_000L : lastQuery - 2000;
+            UsageEvents ev = usm.queryEvents(from, now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    fgPkg = e.getPackageName();
+                }
+            }
+            lastQuery = now;
+        } catch (Exception ignored) {
+        }
+        return fgPkg;
+    }
 
     // ---------------- build ----------------
     private void build() {
@@ -130,14 +189,42 @@ public class Overlay {
         tTimer = tv("", 12, GOLD, false);
         body.addView(tTimer);
 
-        // resize handle bottom-right
-        TextView grip = tv("◢", 18, GOLD, true);
-        grip.setGravity(Gravity.BOTTOM | Gravity.END);
-        grip.setPadding(0, 0, dp(4), 0);
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(36), dp(36));
-        gl.gravity = Gravity.BOTTOM | Gravity.END;
-        root.addView(grip, gl);
-        grip.setOnTouchListener(new ResizeListener());
+        // pinch with two fingers anywhere on the window to resize
+        ScaleGestureDetector pinch = new ScaleGestureDetector(ctx,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    int sw, sh;
+                    float total;
+
+                    @Override
+                    public boolean onScaleBegin(ScaleGestureDetector d) {
+                        sw = lp.width;
+                        sh = root.getHeight();
+                        total = 1f;
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onScale(ScaleGestureDetector d) {
+                        total *= d.getScaleFactor();
+                        int maxW = ctx.getResources().getDisplayMetrics().widthPixels;
+                        lp.width = Math.max(dp(160), Math.min(maxW, (int) (sw * total)));
+                        if (!compact) lp.height = Math.max(dp(110), (int) (sh * total));
+                        scaleText();
+                        if (attached) wm.updateViewLayout(root, lp);
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector d) {
+                        SharedPreferences.Editor ed = prefs.edit().putInt("ov_w", lp.width);
+                        if (!compact) ed.putInt("ov_h", lp.height);
+                        ed.apply();
+                    }
+                });
+        root.setOnTouchListener((v, e) -> {
+            pinch.onTouchEvent(e);
+            return true;
+        });
 
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -168,7 +255,7 @@ public class Overlay {
             lp.height = prefs.getInt("ov_h", dp(190));
         }
         scaleText();
-        if (shown) wm.updateViewLayout(root, lp);
+        if (attached) wm.updateViewLayout(root, lp);
     }
 
     /** Text grows / shrinks with the window width. */
@@ -183,7 +270,7 @@ public class Overlay {
 
     // ---------------- content ----------------
     void render() {
-        if (!shown) return;
+        if (!attached) return;
         String checked = prefs.getString("checked", "");
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
@@ -251,7 +338,7 @@ public class Overlay {
                     if (moved) {
                         lp.x = sx + dx;
                         lp.y = sy + dy;
-                        wm.updateViewLayout(root, lp);
+                        if (attached) wm.updateViewLayout(root, lp);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
@@ -263,34 +350,6 @@ public class Overlay {
                         applyMode();
                         render();
                     }
-                    return true;
-            }
-            return false;
-        }
-    }
-
-    private class ResizeListener implements View.OnTouchListener {
-        int sw, sh;
-        float tx, ty;
-
-        @Override
-        public boolean onTouch(View v, MotionEvent e) {
-            switch (e.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                    sw = lp.width;
-                    sh = root.getHeight();
-                    tx = e.getRawX(); ty = e.getRawY();
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    lp.width = Math.max(dp(160), sw + (int) (e.getRawX() - tx));
-                    if (!compact) lp.height = Math.max(dp(110), sh + (int) (e.getRawY() - ty));
-                    scaleText();
-                    wm.updateViewLayout(root, lp);
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    SharedPreferences.Editor ed = prefs.edit().putInt("ov_w", lp.width);
-                    if (!compact) ed.putInt("ov_h", lp.height);
-                    ed.apply();
                     return true;
             }
             return false;
