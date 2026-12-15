@@ -1,0 +1,173 @@
+package com.chetra.goldsignal;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class SignalService extends Service {
+
+    public static final String ACTION_STOP = "com.chetra.goldsignal.STOP";
+    static final String CH_RUN = "running";
+    static final String CH_SIGNAL = "signals";
+    static final int ID_RUN = 1;
+    static final long INTERVAL_MS = 30_000;
+
+    private HandlerThread thread;
+    private Handler handler;
+
+    private final Runnable loop = new Runnable() {
+        @Override
+        public void run() {
+            check(SignalService.this);
+            handler.postDelayed(this, INTERVAL_MS);
+        }
+    };
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createChannels(this);
+        startAsForeground();
+        prefs(this).edit().putBoolean("running", true).apply();
+        thread = new HandlerThread("gold-signal");
+        thread.start();
+        handler = new Handler(thread.getLooper());
+        handler.post(loop);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        prefs(this).edit().putBoolean("running", false).apply();
+        if (handler != null) handler.removeCallbacksAndMessages(null);
+        if (thread != null) thread.quitSafely();
+        super.onDestroy();
+    }
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("state", MODE_PRIVATE);
+    }
+
+    static void createChannels(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        nm.createNotificationChannel(new NotificationChannel(
+                CH_RUN, "កំពុងតាមដាន", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(
+                CH_SIGNAL, "សញ្ញា Buy/Sell", NotificationManager.IMPORTANCE_HIGH));
+    }
+
+    private void startAsForeground() {
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CH_RUN)
+                : new Notification.Builder(this);
+        int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class), fl);
+        Notification n = b.setContentTitle("Gold Signal កំពុងតាមដានមាស")
+                .setContentText("ពិនិត្យរៀងរាល់ 30 វិនាទី · M5")
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(ID_RUN, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(ID_RUN, n);
+        }
+    }
+
+    /** Runs the strategy once, stores the result, and notifies on a new signal. */
+    static Strategy.Result check(Context c) {
+        SharedPreferences p = prefs(c);
+        String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        try {
+            Strategy.Result r = Strategy.evaluate();
+            p.edit()
+                    .putString("checked", now)
+                    .putString("error", "")
+                    .putFloat("price", (float) r.price)
+                    .putInt("trend", r.trend)
+                    .putFloat("adx", (float) r.adx)
+                    .putFloat("rsi", (float) r.rsi)
+                    .putFloat("atr", (float) r.atr)
+                    .putFloat("fast", (float) r.fast)
+                    .putFloat("slow", (float) r.slow)
+                    .putBoolean("open", r.marketOpen)
+                    .putInt("signal", r.signal)
+                    .putFloat("sl", (float) r.sl)
+                    .putFloat("tp", (float) r.tp)
+                    .apply();
+
+            long last = p.getLong("lastBar", 0);
+            if (r.signal != 0 && r.marketOpen && r.barTime != last) {
+                p.edit().putLong("lastBar", r.barTime).apply();
+                String side = r.signal > 0 ? "BUY" : "SELL";
+                String line = String.format(Locale.US,
+                        "%s  %s (%s) @%.2f  SL %.2f  TP %.2f",
+                        new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
+                        side, r.kind, r.price, r.sl, r.tp);
+                String hist = p.getString("history", "");
+                String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
+                StringBuilder sb = new StringBuilder(line);
+                for (int i = 0; i < Math.min(old.length, 19); i++) sb.append("\n").append(old[i]);
+                p.edit().putString("history", sb.toString()).apply();
+                notifySignal(c, side, r);
+            }
+            return r;
+        } catch (Exception e) {
+            p.edit().putString("checked", now)
+                    .putString("error", "មិនអាចទាញតម្លៃបាន: " + e.getClass().getSimpleName())
+                    .apply();
+            return null;
+        }
+    }
+
+    static void notifySignal(Context c, String side, Strategy.Result r) {
+        createChannels(c);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(c, CH_SIGNAL)
+                : new Notification.Builder(c);
+        int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), fl);
+        String text = String.format(Locale.US,
+                "≈%.2f · SL %.2f · TP %.2f · ពិនិត្យតម្លៃក្នុង MT5 មុនចូល",
+                r.price, r.sl, r.tp);
+        Notification n = b.setContentTitle("សញ្ញា " + side + " XAUUSD M5 (" + r.kind + ")")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .setPriority(Notification.PRIORITY_HIGH)
+                .build();
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        nm.notify((int) (System.currentTimeMillis() % 100000) + 100, n);
+    }
+}
