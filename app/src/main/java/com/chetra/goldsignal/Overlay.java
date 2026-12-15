@@ -298,23 +298,24 @@ public class Overlay {
             return;
         }
 
-        tSignal.setText(String.format(Locale.US, "%s  %.2f", sigText, price));
+        tSignal.setText(sigText);
         tSignal.setTextColor(col);
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL %.2f · TP %.2f",
-                    prefs.getFloat("sl", 0), prefs.getFloat("tp", 0)));
+            tLevels.setText(String.format(Locale.US, "SL -$%.2f · TP +$%.2f",
+                    prefs.getFloat("sld", 0), prefs.getFloat("tpd", 0)));
         } else {
             tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
-        String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nពិនិត្យ %s",
-                tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0), checked);
+        String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
+                tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
+                prefs.getInt("mode", 0) == 1 ? "លឿន" : "V3", checked);
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);
         tTimer.setText(timer);
 
-        tCompact.setText(String.format(Locale.US, "%s %.2f · M15 %s · %d:%02d",
-                sigText, price, tr, left / 60, left % 60));
+        tCompact.setText(String.format(Locale.US, "%s · M15 %s · %d:%02d",
+                sigText, tr, left / 60, left % 60));
         tCompact.setTextColor(col);
     }
 
