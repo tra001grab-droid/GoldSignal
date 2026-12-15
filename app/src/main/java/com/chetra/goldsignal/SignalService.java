@@ -26,7 +26,7 @@ public class SignalService extends Service {
     static final String CH_RUN = "running";
     static final String CH_SIGNAL = "signals";
     static final int ID_RUN = 1;
-    static final long INTERVAL_MS = 30_000;
+    static final long INTERVAL_MS = 10_000;
 
     private HandlerThread thread;
     private Handler handler;
@@ -104,7 +104,7 @@ public class SignalService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), fl);
         Notification n = b.setContentTitle("Gold Signal កំពុងតាមដានមាស")
-                .setContentText("ពិនិត្យរៀងរាល់ 30 វិនាទី · M5")
+                .setContentText("ពិនិត្យរៀងរាល់ 10 វិនាទី · M5")
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(open)
                 .setOngoing(true)
@@ -121,7 +121,8 @@ public class SignalService extends Service {
         SharedPreferences p = prefs(c);
         String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         try {
-            Strategy.Result r = Strategy.evaluate();
+            boolean fast = p.getInt("mode", 0) == 1;
+            Strategy.Result r = Strategy.evaluate(!fast);
             p.edit()
                     .putString("checked", now)
                     .putString("error", "")
@@ -136,6 +137,8 @@ public class SignalService extends Service {
                     .putInt("signal", r.signal)
                     .putFloat("sl", (float) r.sl)
                     .putFloat("tp", (float) r.tp)
+                    .putFloat("sld", (float) r.slDist)
+                    .putFloat("tpd", (float) r.tpDist)
                     .apply();
 
             long last = p.getLong("lastBar", 0);
@@ -143,9 +146,9 @@ public class SignalService extends Service {
                 p.edit().putLong("lastBar", r.barTime).apply();
                 String side = r.signal > 0 ? "BUY" : "SELL";
                 String line = String.format(Locale.US,
-                        "%s  %s (%s) @%.2f  SL %.2f  TP %.2f",
+                        "%s  %s (%s)  SL -%.2f  TP +%.2f",
                         new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
-                        side, r.kind, r.price, r.sl, r.tp);
+                        side, r.kind, r.slDist, r.tpDist);
                 String hist = p.getString("history", "");
                 String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
                 StringBuilder sb = new StringBuilder(line);
@@ -170,8 +173,8 @@ public class SignalService extends Service {
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), fl);
         String text = String.format(Locale.US,
-                "≈%.2f · SL %.2f · TP %.2f · ពិនិត្យតម្លៃក្នុង MT5 មុនចូល",
-                r.price, r.sl, r.tp);
+                "SL ចម្ងាយ $%.2f · TP ចម្ងាយ $%.2f ពីតម្លៃចូលក្នុង MT5",
+                r.slDist, r.tpDist);
         Notification n = b.setContentTitle("សញ្ញា " + side + " XAUUSD M5 (" + r.kind + ")")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
