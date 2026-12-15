@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay;
+    private Button bStart, bOverlay, bUsage;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -86,6 +86,17 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(-1, dp(52));
         lo.topMargin = dp(10);
         root.addView(bOverlay, lo);
+
+        bUsage = button("", Color.parseColor("#1F1F1F"), MUTED);
+        bUsage.setTextSize(13);
+        bUsage.setOnClickListener(v -> {
+            Toast.makeText(this, "រក Gold Signal ក្នុងបញ្ជី ហើយបើក Usage access",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+        });
+        LinearLayout.LayoutParams lu = new LinearLayout.LayoutParams(-1, dp(46));
+        lu.topMargin = dp(6);
+        root.addView(bUsage, lu);
 
         Button bNow = button("ពិនិត្យឥឡូវ", Color.parseColor("#2A2A2A"), Color.WHITE);
         bNow.setOnClickListener(v -> {
@@ -181,6 +192,9 @@ public class MainActivity extends Activity {
         bOverlay.setText(running && p.getBoolean("ov_on", true)
                 ? "លាក់ផ្ទាំងអណ្តែត"
                 : "បង្ហាញផ្ទាំងអណ្តែតលើ MT5");
+        bUsage.setText(Overlay.usageGranted(this)
+                ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
+                : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");
