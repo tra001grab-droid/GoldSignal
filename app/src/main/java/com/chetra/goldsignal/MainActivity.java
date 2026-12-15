@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage;
+    private Button bStart, bOverlay, bUsage, bMode;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -80,6 +80,22 @@ public class MainActivity extends Activity {
         bStart = button("", GOLD, Color.BLACK);
         bStart.setOnClickListener(v -> toggle());
         root.addView(bStart);
+
+        bMode = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bMode.setTextSize(14);
+        bMode.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            int m = sp.getInt("mode", 0) == 1 ? 0 : 1;
+            sp.edit().putInt("mode", m).apply();
+            render();
+            new Thread(() -> {
+                SignalService.check(getApplicationContext());
+                ui.post(this::render);
+            }).start();
+        });
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, dp(52));
+        lm.topMargin = dp(10);
+        root.addView(bMode, lm);
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -195,6 +211,9 @@ public class MainActivity extends Activity {
         bUsage.setText(Overlay.usageGranted(this)
                 ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
                 : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
+        bMode.setText(p.getInt("mode", 0) == 1
+                ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
+                : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");
@@ -226,14 +245,13 @@ public class MainActivity extends Activity {
             tSignal.setTextColor(Color.WHITE);
         }
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL %.2f   ·   TP %.2f\nខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
-                    p.getFloat("sl", 0), p.getFloat("tp", 0),
-                    Math.abs(price - p.getFloat("sl", 0))));
+            tLevels.setText(String.format(Locale.US, "SL ចម្ងាយ $%.2f · TP ចម្ងាយ $%.2f\nវាស់ពីតម្លៃចូលក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
+                    p.getFloat("sld", 0), p.getFloat("tpd", 0), p.getFloat("sld", 0)));
         } else {
             tLevels.setText("គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
         }
 
-        tPrice.setText(String.format(Locale.US, "XAU ≈ %.2f", price));
+        tPrice.setText(String.format(Locale.US, "PAXG ≈ %.2f (អាចខុសពីតម្លៃ MT5)", price));
 
         int trend = p.getInt("trend", 0);
         String tr = trend > 0 ? "ឡើង ▲" : trend < 0 ? "ចុះ ▼" : "អព្យាក្រឹត (ADX ទាប ឬគ្មានទិស)";
