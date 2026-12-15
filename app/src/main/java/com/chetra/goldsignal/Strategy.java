@@ -38,7 +38,7 @@ public class Strategy {
         double adx, rsi, atr, fast, slow;
         int signal;            // 1 buy, -1 sell, 0 none
         String kind = "";      // "cross" or "pullback"
-        double sl, tp;
+        double sl, tp, slDist, tpDist;
         boolean marketOpen;
     }
 
@@ -149,7 +149,7 @@ public class Strategy {
     }
 
     // ---------------- rules ----------------
-    static Result evaluate() throws Exception {
+    static Result evaluate(boolean useTrend) throws Exception {
         Bars m5 = fetch("5m", 300);
         Bars m15 = fetch("15m", 600);
         if (m5.n < 50 || m15.n < 250) throw new Exception("Not enough price data");
@@ -175,8 +175,8 @@ public class Strategy {
         boolean bullPb = f[i1] > s[i1] && m5.c[i2] <= f[i2] && m5.c[i1] > f[i1];
         boolean bearPb = f[i1] < s[i1] && m5.c[i2] >= f[i2] && m5.c[i1] < f[i1];
 
-        boolean buy = (bullCross || bullPb) && r[i1] >= BUY_RSI && trend == 1;
-        boolean sell = (bearCross || bearPb) && r[i1] <= SELL_RSI && trend == -1;
+        boolean buy = (bullCross || bullPb) && r[i1] >= BUY_RSI && (!useTrend || trend == 1);
+        boolean sell = (bearCross || bearPb) && r[i1] <= SELL_RSI && (!useTrend || trend == -1);
 
         Result res = new Result();
         res.barTime = m5.t[i1];
@@ -190,6 +190,8 @@ public class Strategy {
         res.marketOpen = goldMarketOpen(System.currentTimeMillis());
 
         double sd = a[i1] * SL_ATR, td = a[i1] * TP_ATR;
+        res.slDist = sd;
+        res.tpDist = td;
         if (buy) {
             res.signal = 1;
             res.kind = bullCross ? "cross" : "pullback";
