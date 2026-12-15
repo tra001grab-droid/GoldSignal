@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
+import android.provider.Settings;
+import android.widget.Toast;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -28,7 +31,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart;
+    private Button bStart, bOverlay;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -77,6 +80,12 @@ public class MainActivity extends Activity {
         bStart = button("", GOLD, Color.BLACK);
         bStart.setOnClickListener(v -> toggle());
         root.addView(bStart);
+
+        bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
+        bOverlay.setOnClickListener(v -> toggleOverlay());
+        LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(-1, dp(52));
+        lo.topMargin = dp(10);
+        root.addView(bOverlay, lo);
 
         Button bNow = button("ពិនិត្យឥឡូវ", Color.parseColor("#2A2A2A"), Color.WHITE);
         bNow.setOnClickListener(v -> {
@@ -141,9 +150,37 @@ public class MainActivity extends Activity {
         ui.postDelayed(this::render, 600);
     }
 
+    private void toggleOverlay() {
+        SharedPreferences p = SignalService.prefs(this);
+        boolean running = p.getBoolean("running", false);
+        boolean on = running && p.getBoolean("ov_on", true);
+        if (on) {
+            startService(new Intent(this, SignalService.class)
+                    .setAction(SignalService.ACTION_OVERLAY_HIDE));
+            ui.postDelayed(this::render, 400);
+            return;
+        }
+        if (!Overlay.allowed(this)) {
+            Toast.makeText(this, "សូមបើក \"Display over other apps\" ឱ្យ Gold Signal រួចចុចម្តងទៀត",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        p.edit().putBoolean("ov_on", true).apply();
+        Intent i = new Intent(this, SignalService.class).setAction(SignalService.ACTION_OVERLAY_SHOW);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
+        Intent mt5 = getPackageManager().getLaunchIntentForPackage("net.metaquotes.metatrader5");
+        if (mt5 != null) startActivity(mt5);
+    }
+
     private void render() {
         SharedPreferences p = SignalService.prefs(this);
         boolean running = p.getBoolean("running", false);
+        bOverlay.setText(running && p.getBoolean("ov_on", true)
+                ? "លាក់ផ្ទាំងអណ្តែត"
+                : "បង្ហាញផ្ទាំងអណ្តែតលើ MT5");
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");
