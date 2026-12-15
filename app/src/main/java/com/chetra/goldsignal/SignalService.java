@@ -21,6 +21,8 @@ import java.util.Locale;
 public class SignalService extends Service {
 
     public static final String ACTION_STOP = "com.chetra.goldsignal.STOP";
+    public static final String ACTION_OVERLAY_SHOW = "com.chetra.goldsignal.OVERLAY_SHOW";
+    public static final String ACTION_OVERLAY_HIDE = "com.chetra.goldsignal.OVERLAY_HIDE";
     static final String CH_RUN = "running";
     static final String CH_SIGNAL = "signals";
     static final int ID_RUN = 1;
@@ -28,6 +30,7 @@ public class SignalService extends Service {
 
     private HandlerThread thread;
     private Handler handler;
+    private Overlay overlay;
 
     private final Runnable loop = new Runnable() {
         @Override
@@ -50,6 +53,8 @@ public class SignalService extends Service {
         thread.start();
         handler = new Handler(thread.getLooper());
         handler.post(loop);
+        overlay = new Overlay(this);
+        if (prefs(this).getBoolean("ov_on", true)) overlay.show();
     }
 
     @Override
@@ -58,12 +63,21 @@ public class SignalService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && ACTION_OVERLAY_SHOW.equals(intent.getAction())) {
+            prefs(this).edit().putBoolean("ov_on", true).apply();
+            overlay.show();
+        }
+        if (intent != null && ACTION_OVERLAY_HIDE.equals(intent.getAction())) {
+            prefs(this).edit().putBoolean("ov_on", false).apply();
+            overlay.hide();
+        }
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         prefs(this).edit().putBoolean("running", false).apply();
+        if (overlay != null) overlay.hide();
         if (handler != null) handler.removeCallbacksAndMessages(null);
         if (thread != null) thread.quitSafely();
         super.onDestroy();
