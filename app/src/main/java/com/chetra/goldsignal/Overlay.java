@@ -45,7 +45,7 @@ public class Overlay {
 
     private FrameLayout root;
     private LinearLayout body;
-    private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
+    private TextView tTitle, tSym, tTf, tSignal, tLevels, tInfo, tTimer, tCompact;
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
     static final String MT5 = "net.metaquotes.metatrader5";
@@ -164,6 +164,8 @@ public class Overlay {
         LinearLayout bar = new LinearLayout(ctx);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         tTitle = tv("⠿ Gold Signal", 12, GOLD, true);
+        tTitle.setSingleLine(true);
+        tTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(tTitle, new LinearLayout.LayoutParams(0, dp(30), 1));
         tTitle.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = tv("✕", 16, Color.WHITE, true);
@@ -188,6 +190,23 @@ public class Overlay {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(24));
         sl.rightMargin = dp(6);
         bar.addView(tSym, sl);
+
+        tTf = tv("M5", 12, Color.BLACK, true);
+        tTf.setGravity(Gravity.CENTER);
+        tTf.setPadding(dp(8), 0, dp(8), 0);
+        GradientDrawable chip2 = new GradientDrawable();
+        chip2.setColor(Color.WHITE);
+        chip2.setCornerRadius(dp(6));
+        tTf.setBackground(chip2);
+        tTf.setOnClickListener(v -> {
+            String t = Strategy.nextTf(prefs.getString("tf", "5m"));
+            prefs.edit().putString("tf", t).putLong("lastBar", 0).putString("checked", "").apply();
+            render();
+            new Thread(() -> SignalService.check(ctx)).start();
+        });
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, dp(24));
+        tl.rightMargin = dp(6);
+        bar.addView(tTf, bar.getChildCount() - 1, tl);
         bar.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         body.addView(bar);
         bar.setOnTouchListener(new MoveListener());
@@ -285,6 +304,9 @@ public class Overlay {
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
+        String tfe = prefs.getString("tf", "5m");
+        String tfL = Strategy.label(tfe), trL = Strategy.label(Strategy.trendTf(tfe));
+        tTf.setText(tfL + " ⇄");
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
         float price = prefs.getFloat("price", 0);
@@ -292,8 +314,9 @@ public class Overlay {
         boolean open = prefs.getBoolean("open", true);
 
         long now = System.currentTimeMillis() / 1000;
-        long left = 300 - (now % 300);
-        String timer = String.format(Locale.US, "ទៀន M5 បិទក្នុង %d:%02d", left / 60, left % 60);
+        int secs = Strategy.seconds(tfe);
+        long left = secs - (now % secs);
+        String timer = String.format(Locale.US, "ទៀន %s បិទក្នុង %d:%02d", tfL, left / 60, left % 60);
 
         String sigText = sig > 0 ? "BUY" : sig < 0 ? "SELL" : "រង់ចាំ";
         int col = sig > 0 ? GREEN : sig < 0 ? RED : Color.WHITE;
@@ -319,16 +342,16 @@ public class Overlay {
         } else {
             tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
-        String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
-                tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
+        String info = String.format(Locale.US, "%s %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
+                trL, tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
                 prefs.getInt("mode", 0) == 1 ? "លឿន" : "V3", checked);
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);
         tTimer.setText(timer);
 
-        tCompact.setText(String.format(Locale.US, "%s · M15 %s · %d:%02d",
-                sigText, tr, left / 60, left % 60));
+        tCompact.setText(String.format(Locale.US, "%s · %s %s · %d:%02d",
+                sigText, trL, tr, left / 60, left % 60));
         tCompact.setTextColor(col);
     }
 
