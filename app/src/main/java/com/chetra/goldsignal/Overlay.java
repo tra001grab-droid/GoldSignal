@@ -45,7 +45,7 @@ public class Overlay {
 
     private FrameLayout root;
     private LinearLayout body;
-    private TextView tTitle, tSignal, tLevels, tInfo, tTimer, tCompact;
+    private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
     static final String MT5 = "net.metaquotes.metatrader5";
@@ -172,6 +172,22 @@ public class Overlay {
             prefs.edit().putBoolean("ov_on", false).apply();
             hide();
         });
+        tSym = tv("XAUUSD", 12, Color.BLACK, true);
+        tSym.setGravity(Gravity.CENTER);
+        tSym.setPadding(dp(8), 0, dp(8), 0);
+        GradientDrawable chip = new GradientDrawable();
+        chip.setColor(GOLD);
+        chip.setCornerRadius(dp(6));
+        tSym.setBackground(chip);
+        tSym.setOnClickListener(v -> {
+            String s = "EURUSD".equals(prefs.getString("sym", "XAUUSD")) ? "XAUUSD" : "EURUSD";
+            prefs.edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
+            render();
+            new Thread(() -> SignalService.check(ctx)).start();
+        });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(24));
+        sl.rightMargin = dp(6);
+        bar.addView(tSym, sl);
         bar.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         body.addView(bar);
         bar.setOnTouchListener(new MoveListener());
@@ -267,6 +283,8 @@ public class Overlay {
     void render() {
         if (!attached) return;
         String checked = prefs.getString("checked", "");
+        String sym = prefs.getString("sym", "XAUUSD");
+        tSym.setText(sym + " ⇄");
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
         float price = prefs.getFloat("price", 0);
@@ -296,8 +314,8 @@ public class Overlay {
         tSignal.setText(sigText);
         tSignal.setTextColor(col);
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL -$%.2f · TP +$%.2f",
-                    prefs.getFloat("sld", 0), prefs.getFloat("tpd", 0)));
+            tLevels.setText(String.format(Locale.US, "SL -%s · TP +%s",
+                    Strategy.dist(sym, prefs.getFloat("sld", 0)), Strategy.dist(sym, prefs.getFloat("tpd", 0))));
         } else {
             tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
