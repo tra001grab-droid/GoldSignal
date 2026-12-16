@@ -23,7 +23,7 @@ public class Strategy {
     static final double SL_ATR = 1.5, TP_ATR = 1.8;
 
     static final String BASE =
-            "https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT";
+            "https://data-api.binance.vision/api/v3/klines?symbol=";
 
     static class Bars {
         long[] t;
@@ -40,11 +40,12 @@ public class Strategy {
         String kind = "";      // "cross" or "pullback"
         double sl, tp, slDist, tpDist;
         boolean marketOpen;
+        String sym = "XAUUSD";
     }
 
     // ---------------- data ----------------
-    static Bars fetch(String interval, int limit) throws Exception {
-        URL u = new URL(BASE + "&interval=" + interval + "&limit=" + limit);
+    static Bars fetch(String pair, String interval, int limit) throws Exception {
+        URL u = new URL(BASE + pair + "&interval=" + interval + "&limit=" + limit);
         HttpURLConnection con = (HttpURLConnection) u.openConnection();
         con.setConnectTimeout(15000);
         con.setReadTimeout(15000);
@@ -149,9 +150,10 @@ public class Strategy {
     }
 
     // ---------------- rules ----------------
-    static Result evaluate(boolean useTrend) throws Exception {
-        Bars m5 = fetch("5m", 300);
-        Bars m15 = fetch("15m", 600);
+    static Result evaluate(String sym, boolean useTrend) throws Exception {
+        String pair = pairFor(sym);
+        Bars m5 = fetch(pair, "5m", 300);
+        Bars m15 = fetch(pair, "15m", 600);
         if (m5.n < 50 || m15.n < 250) throw new Exception("Not enough price data");
 
         int n = m5.n;
@@ -179,6 +181,7 @@ public class Strategy {
         boolean sell = (bearCross || bearPb) && r[i1] <= SELL_RSI && (!useTrend || trend == -1);
 
         Result res = new Result();
+        res.sym = sym;
         res.barTime = m5.t[i1];
         res.price = m5.c[n - 1];
         res.trend = trend;
@@ -205,6 +208,26 @@ public class Strategy {
         }
         return res;
     }
+
+    // ---------------- symbols ----------------
+    static boolean isFx(String sym) { return "EURUSD".equals(sym); }
+
+    /** Binance pair used as the price source for each MT5 symbol. */
+    static String pairFor(String sym) { return isFx(sym) ? "EURUSDT" : "PAXGUSDT"; }
+
+    static String fmtPrice(String sym, double v) {
+        return String.format(java.util.Locale.US, isFx(sym) ? "%.5f" : "%.2f", v);
+    }
+
+    /** A price distance: pips for EURUSD, dollars for gold. */
+    static String dist(String sym, double d) {
+        return isFx(sym)
+                ? String.format(java.util.Locale.US, "%.1f pips", d / 0.0001)
+                : String.format(java.util.Locale.US, "$%.2f", d);
+    }
+
+    /** Money moved by that distance at 0.01 lot (EURUSD 1,000 units, gold 1 oz). */
+    static double money001(String sym, double d) { return isFx(sym) ? d * 1000 : d; }
 
     /** Spot gold is closed from Friday 21:00 to Sunday 23:00 UTC (PAXG keeps trading). */
     static boolean goldMarketOpen(long ms) {
