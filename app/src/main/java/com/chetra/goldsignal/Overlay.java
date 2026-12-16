@@ -45,7 +45,8 @@ public class Overlay {
 
     private FrameLayout root;
     private LinearLayout body;
-    private TextView tTitle, tSym, tTf, tSignal, tLevels, tInfo, tTimer, tCompact;
+    private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact, tCompactT, tTrendC, tTrendF, tAdx;
+    private LinearLayout rowC, rowF;
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
     static final String MT5 = "net.metaquotes.metatrader5";
@@ -191,33 +192,34 @@ public class Overlay {
         sl.rightMargin = dp(6);
         bar.addView(tSym, sl);
 
-        tTf = tv("M5", 12, Color.BLACK, true);
-        tTf.setGravity(Gravity.CENTER);
-        tTf.setPadding(dp(8), 0, dp(8), 0);
-        GradientDrawable chip2 = new GradientDrawable();
-        chip2.setColor(Color.WHITE);
-        chip2.setCornerRadius(dp(6));
-        tTf.setBackground(chip2);
-        tTf.setOnClickListener(v -> {
-            String t = Strategy.nextTf(prefs.getString("tf", "5m"));
-            prefs.edit().putString("tf", t).putLong("lastBar", 0).putString("checked", "").apply();
-            render();
-            new Thread(() -> SignalService.check(ctx)).start();
-        });
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, dp(24));
-        tl.rightMargin = dp(6);
-        bar.addView(tTf, bar.getChildCount() - 1, tl);
         bar.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         body.addView(bar);
         bar.setOnTouchListener(new MoveListener());
 
+        rowC = new LinearLayout(ctx);
+        rowC.setGravity(Gravity.CENTER_VERTICAL);
         tCompact = tv("", 15, Color.WHITE, true);
-        body.addView(tCompact);
+        rowC.addView(tCompact);
+        tTrendC = trendChip();
+        rowC.addView(tTrendC, chipLp());
+        tCompactT = tv("", 15, Color.WHITE, true);
+        rowC.addView(tCompactT);
+        body.addView(rowC);
 
         tSignal = tv("—", 30, Color.WHITE, true);
         body.addView(tSignal);
         tLevels = tv("", 13, Color.WHITE, false);
         body.addView(tLevels);
+        rowF = new LinearLayout(ctx);
+        rowF.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rf = new LinearLayout.LayoutParams(-2, -2);
+        rf.topMargin = dp(3);
+        rf.bottomMargin = dp(3);
+        tTrendF = trendChip();
+        rowF.addView(tTrendF, chipLp());
+        tAdx = tv("", 12, MUTED, false);
+        rowF.addView(tAdx);
+        body.addView(rowF, rf);
         tInfo = tv("", 12, MUTED, false);
         tInfo.setLineSpacing(0, 1.15f);
         body.addView(tInfo);
@@ -281,8 +283,9 @@ public class Overlay {
         tSignal.setVisibility(v);
         tLevels.setVisibility(v);
         tInfo.setVisibility(v);
+        rowF.setVisibility(v);
         tTimer.setVisibility(v);
-        tCompact.setVisibility(compact ? View.VISIBLE : View.GONE);
+        rowC.setVisibility(compact ? View.VISIBLE : View.GONE);
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
         if (attached) wm.updateViewLayout(root, lp);
@@ -296,6 +299,10 @@ public class Overlay {
         size(tInfo, 12 * k);
         size(tTimer, 12 * k);
         size(tCompact, 15 * k);
+        size(tCompactT, 15 * k);
+        size(tTrendC, 13 * k);
+        size(tTrendF, 12 * k);
+        size(tAdx, 12 * k);
     }
 
     // ---------------- content ----------------
@@ -304,9 +311,8 @@ public class Overlay {
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
-        String tfe = prefs.getString("tf", "5m");
-        String tfL = Strategy.label(tfe), trL = Strategy.label(Strategy.trendTf(tfe));
-        tTf.setText(tfL + " ⇄");
+        String tfe = "5m";
+        String tfL = Strategy.label(tfe), trL = Strategy.label(prefs.getString("ttf", "15m"));
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
         float price = prefs.getFloat("price", 0);
@@ -323,6 +329,9 @@ public class Overlay {
         bg.setStroke(dp(2), sig > 0 ? GREEN : sig < 0 ? RED : GOLD);
 
         String tr = trend > 0 ? "▲" : trend < 0 ? "▼" : "—";
+        String chipTxt = trL + " " + (checked.isEmpty() ? "…" : tr);
+        tTrendC.setText(chipTxt);
+        tTrendF.setText(chipTxt);
 
         if (checked.isEmpty()) {
             tSignal.setText("…");
@@ -330,6 +339,8 @@ public class Overlay {
             tLevels.setText("កំពុងទាញតម្លៃ");
             tInfo.setText("");
             tCompact.setText("… កំពុងទាញតម្លៃ");
+            tCompactT.setText("");
+            tAdx.setText("");
             tTimer.setText(timer);
             return;
         }
@@ -342,17 +353,18 @@ public class Overlay {
         } else {
             tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
-        String info = String.format(Locale.US, "%s %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
-                trL, tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
+        tAdx.setText(String.format(Locale.US, "ADX %.0f · RSI %.0f",
+                prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0)));
+        String info = String.format(Locale.US, "របៀប %s · ពិនិត្យ %s",
                 prefs.getInt("mode", 0) == 1 ? "លឿន" : "V3", checked);
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);
         tTimer.setText(timer);
 
-        tCompact.setText(String.format(Locale.US, "%s · %s %s · %d:%02d",
-                sigText, trL, tr, left / 60, left % 60));
+        tCompact.setText(sigText + " ·");
         tCompact.setTextColor(col);
+        tCompactT.setText(String.format(Locale.US, "· %d:%02d", left / 60, left % 60));
     }
 
     // ---------------- touch ----------------
@@ -405,6 +417,32 @@ public class Overlay {
     private int statusBar() {
         int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
+    }
+
+    /** Tappable trend-filter chip: M15 -> M1 -> M5 -> M15. */
+    private TextView trendChip() {
+        TextView t = tv("M15", 13, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(7), dp(1), dp(7), dp(1));
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.parseColor("#33FFFFFF"));
+        d.setStroke(dp(1), Color.WHITE);
+        d.setCornerRadius(dp(6));
+        t.setBackground(d);
+        t.setOnClickListener(v -> {
+            String n = Strategy.nextTf(prefs.getString("ttf", "15m"));
+            prefs.edit().putString("ttf", n).putLong("lastBar", 0).putString("checked", "").apply();
+            render();
+            new Thread(() -> SignalService.check(ctx)).start();
+        });
+        return t;
+    }
+
+    private LinearLayout.LayoutParams chipLp() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
+        l.leftMargin = dp(4);
+        l.rightMargin = dp(4);
+        return l;
     }
 
     // ---------------- helpers ----------------
