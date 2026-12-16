@@ -117,8 +117,8 @@ public class MainActivity extends Activity {
         bTf.setTextSize(14);
         bTf.setOnClickListener(v -> {
             SharedPreferences sp = SignalService.prefs(this);
-            String t = Strategy.nextTf(sp.getString("tf", "5m"));
-            sp.edit().putString("tf", t).putLong("lastBar", 0).putString("checked", "").apply();
+            String t = Strategy.nextTf(sp.getString("ttf", "15m"));
+            sp.edit().putString("ttf", t).putLong("lastBar", 0).putString("checked", "").apply();
             render();
             new Thread(() -> {
                 SignalService.check(getApplicationContext());
@@ -243,9 +243,8 @@ public class MainActivity extends Activity {
         bUsage.setText(Overlay.usageGranted(this)
                 ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
                 : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
-        String tf0 = p.getString("tf", "5m");
-        bTf.setText("Timeframe: " + Strategy.label(tf0) + " (និន្នាការ "
-                + Strategy.label(Strategy.trendTf(tf0)) + ") · ចុចដើម្បីប្តូរ");
+        String tf0 = p.getString("ttf", "15m");
+        bTf.setText("តម្រងនិន្នាការ: " + Strategy.label(tf0) + " · សញ្ញា M5 · ចុចដើម្បីប្តូរ");
         bSym.setText("សញ្ញាសម្រាប់: " + p.getString("sym", "XAUUSD") + " · ចុចដើម្បីប្តូរ");
         bMode.setText(p.getInt("mode", 0) == 1
                 ? "របៀប: លឿន (គ្មានតម្រងនិន្នាការ) · ចុចដើម្បីប្តូរ"
@@ -293,7 +292,7 @@ public class MainActivity extends Activity {
                 Strategy.pairFor(rs), Strategy.fmtPrice(rs, price)));
 
         String rtf = p.getString("rtf", "5m");
-        String eL = Strategy.label(rtf), tL = Strategy.label(Strategy.trendTf(rtf));
+        String eL = Strategy.label(rtf), tL = Strategy.label(p.getString("rttf", "15m"));
         int trend = p.getInt("trend", 0);
         String tr = trend > 0 ? "ឡើង ▲" : trend < 0 ? "ចុះ ▼" : "អព្យាក្រឹត (ADX ទាប ឬគ្មានទិស)";
         tStats.setText(String.format(Locale.US,
