@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage, bMode;
+    private Button bStart, bOverlay, bUsage, bMode, bSym;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("Gold Signal", 30, GOLD, true);
         root.addView(title);
-        root.addView(text("ច្បាប់ V3 · XAUUSD M5 · EMA 5/13 + RSI + តម្រង M15", 13, MUTED, false));
+        root.addView(text("ច្បាប់ V3 · M5 · EMA 5/13 + RSI + តម្រង M15", 13, MUTED, false));
 
         tStatus = text("", 13, MUTED, false);
         tStatus.setPadding(0, dp(10), 0, 0);
@@ -96,6 +96,22 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, dp(52));
         lm.topMargin = dp(10);
         root.addView(bMode, lm);
+
+        bSym = button("", Color.parseColor("#2A2A2A"), GOLD);
+        bSym.setTextSize(14);
+        bSym.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            String s = "EURUSD".equals(sp.getString("sym", "XAUUSD")) ? "XAUUSD" : "EURUSD";
+            sp.edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
+            render();
+            new Thread(() -> {
+                SignalService.check(getApplicationContext());
+                ui.post(this::render);
+            }).start();
+        });
+        LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(-1, dp(52));
+        ls.topMargin = dp(10);
+        root.addView(bSym, ls);
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -211,6 +227,7 @@ public class MainActivity extends Activity {
         bUsage.setText(Overlay.usageGranted(this)
                 ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
                 : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
+        bSym.setText("សញ្ញាសម្រាប់: " + p.getString("sym", "XAUUSD") + " · ចុចដើម្បីប្តូរ");
         bMode.setText(p.getInt("mode", 0) == 1
                 ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
                 : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
@@ -234,6 +251,7 @@ public class MainActivity extends Activity {
 
         int sig = p.getInt("signal", 0);
         float price = p.getFloat("price", 0);
+        String rs = p.getString("rsym", p.getString("sym", "XAUUSD"));
         if (sig > 0) {
             tSignal.setText("BUY");
             tSignal.setTextColor(GREEN);
@@ -245,20 +263,23 @@ public class MainActivity extends Activity {
             tSignal.setTextColor(Color.WHITE);
         }
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL ចម្ងាយ $%.2f · TP ចម្ងាយ $%.2f\nវាស់ពីតម្លៃចូលក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
-                    p.getFloat("sld", 0), p.getFloat("tpd", 0), p.getFloat("sld", 0)));
+            tLevels.setText(String.format(Locale.US, "SL ចម្ងាយ %s · TP ចម្ងាយ %s\nវាស់ពីតម្លៃចូលក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
+                    Strategy.dist(rs, p.getFloat("sld", 0)), Strategy.dist(rs, p.getFloat("tpd", 0)),
+                    Strategy.money001(rs, p.getFloat("sld", 0))));
         } else {
             tLevels.setText("គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
         }
 
-        tPrice.setText(String.format(Locale.US, "PAXG ≈ %.2f (អាចខុសពីតម្លៃ MT5)", price));
+        tPrice.setText(String.format(Locale.US, "%s ≈ %s (អាចខុសពីតម្លៃ MT5)",
+                Strategy.pairFor(rs), Strategy.fmtPrice(rs, price)));
 
         int trend = p.getInt("trend", 0);
         String tr = trend > 0 ? "ឡើង ▲" : trend < 0 ? "ចុះ ▼" : "អព្យាក្រឹត (ADX ទាប ឬគ្មានទិស)";
         tStats.setText(String.format(Locale.US,
-                "និន្នាការ M15: %s\nADX: %.1f (ត្រូវ ≥ 16)\nRSI M5: %.1f\nEMA5 %.2f · EMA13 %.2f\nATR M5: %.2f",
+                "និន្នាការ M15: %s\nADX: %.1f (ត្រូវ ≥ 16)\nRSI M5: %.1f\nEMA5 %s · EMA13 %s\nATR M5: %s",
                 tr, p.getFloat("adx", 0), p.getFloat("rsi", 0),
-                p.getFloat("fast", 0), p.getFloat("slow", 0), p.getFloat("atr", 0)));
+                Strategy.fmtPrice(rs, p.getFloat("fast", 0)), Strategy.fmtPrice(rs, p.getFloat("slow", 0)),
+                Strategy.dist(rs, p.getFloat("atr", 0))));
 
         String hist = p.getString("history", "");
         tHistory.setText(hist.isEmpty() ? "មិនទាន់មានសញ្ញា" : hist);
