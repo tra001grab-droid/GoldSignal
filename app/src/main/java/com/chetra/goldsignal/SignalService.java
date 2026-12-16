@@ -123,12 +123,14 @@ public class SignalService extends Service {
         try {
             boolean fast = p.getInt("mode", 0) == 1;
             String sym = p.getString("sym", "XAUUSD");
-            String tfe = p.getString("tf", "5m");
-            Strategy.Result r = Strategy.evaluate(sym, tfe, !fast);
+            String tfe = "5m";
+            String ttf = p.getString("ttf", "15m");
+            Strategy.Result r = Strategy.evaluate(sym, tfe, ttf, !fast);
             p.edit()
                     .putString("checked", now)
                     .putString("rsym", sym)
                     .putString("rtf", tfe)
+                    .putString("rttf", ttf)
                     .putString("error", "")
                     .putFloat("price", (float) r.price)
                     .putInt("trend", r.trend)
