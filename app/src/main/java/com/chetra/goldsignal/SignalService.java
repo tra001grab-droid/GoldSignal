@@ -122,9 +122,11 @@ public class SignalService extends Service {
         String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         try {
             boolean fast = p.getInt("mode", 0) == 1;
-            Strategy.Result r = Strategy.evaluate(!fast);
+            String sym = p.getString("sym", "XAUUSD");
+            Strategy.Result r = Strategy.evaluate(sym, !fast);
             p.edit()
                     .putString("checked", now)
+                    .putString("rsym", sym)
                     .putString("error", "")
                     .putFloat("price", (float) r.price)
                     .putInt("trend", r.trend)
@@ -146,9 +148,10 @@ public class SignalService extends Service {
                 p.edit().putLong("lastBar", r.barTime).apply();
                 String side = r.signal > 0 ? "BUY" : "SELL";
                 String line = String.format(Locale.US,
-                        "%s  %s (%s)  SL -%.2f  TP +%.2f",
+                        "%s  %s %s (%s)  SL -%s  TP +%s",
                         new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
-                        side, r.kind, r.slDist, r.tpDist);
+                        r.sym, side, r.kind,
+                        Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
                 String hist = p.getString("history", "");
                 String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
                 StringBuilder sb = new StringBuilder(line);
@@ -173,9 +176,9 @@ public class SignalService extends Service {
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), fl);
         String text = String.format(Locale.US,
-                "SL ចម្ងាយ $%.2f · TP ចម្ងាយ $%.2f ពីតម្លៃចូលក្នុង MT5",
-                r.slDist, r.tpDist);
-        Notification n = b.setContentTitle("សញ្ញា " + side + " XAUUSD M5 (" + r.kind + ")")
+                "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
+                Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
+        Notification n = b.setContentTitle("សញ្ញា " + side + " " + r.sym + " M5 (" + r.kind + ")")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher)
