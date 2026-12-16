@@ -150,10 +150,10 @@ public class Strategy {
     }
 
     // ---------------- rules ----------------
-    static Result evaluate(String sym, String tfe, boolean useTrend) throws Exception {
+    static Result evaluate(String sym, String tfe, String ttf, boolean useTrend) throws Exception {
         String pair = pairFor(sym);
         Bars m5 = fetch(pair, tfe, 300);
-        Bars m15 = fetch(pair, trendTf(tfe), 600);
+        Bars m15 = fetch(pair, ttf, 600);
         if (m5.n < 50 || m15.n < 250) throw new Exception("Not enough price data");
 
         int n = m5.n;
