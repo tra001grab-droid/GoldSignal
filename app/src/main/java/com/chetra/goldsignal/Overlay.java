@@ -158,7 +158,7 @@ public class Overlay {
         body = new LinearLayout(ctx);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(10), dp(4), dp(10), dp(8));
-        root.addView(body, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(body, new FrameLayout.LayoutParams(-1, -2));
 
         // top bar: drag to move, tap to toggle compact
         LinearLayout bar = new LinearLayout(ctx);
@@ -208,8 +208,8 @@ public class Overlay {
                         total *= d.getScaleFactor();
                         int maxW = ctx.getResources().getDisplayMetrics().widthPixels;
                         lp.width = Math.max(dp(160), Math.min(maxW, (int) (sw * total)));
-                        if (!compact) lp.height = Math.max(dp(110), (int) (sh * total));
                         scaleText();
+                        clamp();
                         if (attached) wm.updateViewLayout(root, lp);
                         return true;
                     }
@@ -217,7 +217,6 @@ public class Overlay {
                     @Override
                     public void onScaleEnd(ScaleGestureDetector d) {
                         SharedPreferences.Editor ed = prefs.edit().putInt("ov_w", lp.width);
-                        if (!compact) ed.putInt("ov_h", lp.height);
                         ed.apply();
                     }
                 });
@@ -231,14 +230,14 @@ public class Overlay {
                 : WindowManager.LayoutParams.TYPE_PHONE;
         lp = new WindowManager.LayoutParams(
                 prefs.getInt("ov_w", dp(230)),
-                prefs.getInt("ov_h", dp(190)),
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = prefs.getInt("ov_x", dp(8));
         lp.y = prefs.getInt("ov_y", dp(150));
+        clamp();
         applyMode();
     }
 
@@ -249,11 +248,7 @@ public class Overlay {
         tInfo.setVisibility(v);
         tTimer.setVisibility(v);
         tCompact.setVisibility(compact ? View.VISIBLE : View.GONE);
-        if (compact) {
-            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        } else {
-            lp.height = prefs.getInt("ov_h", dp(190));
-        }
+        lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
         if (attached) wm.updateViewLayout(root, lp);
     }
@@ -339,6 +334,7 @@ public class Overlay {
                     if (moved) {
                         lp.x = sx + dx;
                         lp.y = sy + dy;
+                        clamp();
                         if (attached) wm.updateViewLayout(root, lp);
                     }
                     return true;
@@ -355,6 +351,19 @@ public class Overlay {
             }
             return false;
         }
+    }
+
+    /** Keep the window below the status bar and fully on screen. */
+    private void clamp() {
+        android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        int h = root != null && root.getHeight() > 0 ? root.getHeight() : dp(60);
+        lp.x = Math.max(0, Math.min(lp.x, dm.widthPixels - lp.width));
+        lp.y = Math.max(statusBar(), Math.min(lp.y, dm.heightPixels - h - dp(48)));
+    }
+
+    private int statusBar() {
+        int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
     }
 
     // ---------------- helpers ----------------
