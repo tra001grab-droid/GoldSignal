@@ -45,8 +45,10 @@ public class Overlay {
 
     private FrameLayout root;
     private LinearLayout body;
-    private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact, tCompactT, tTrendC, tTrendF, tAdx;
-    private LinearLayout rowC, rowF;
+    private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
+    private TextView tLotL, tLot, tNote;
+    private LinearLayout table;
+    private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
     static final String MT5 = "net.metaquotes.metatrader5";
@@ -165,8 +167,6 @@ public class Overlay {
         LinearLayout bar = new LinearLayout(ctx);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         tTitle = tv("⠿ Gold Signal", 12, GOLD, true);
-        tTitle.setSingleLine(true);
-        tTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(tTitle, new LinearLayout.LayoutParams(0, dp(30), 1));
         tTitle.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = tv("✕", 16, Color.WHITE, true);
@@ -191,35 +191,49 @@ public class Overlay {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(24));
         sl.rightMargin = dp(6);
         bar.addView(tSym, sl);
-
         bar.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         body.addView(bar);
         bar.setOnTouchListener(new MoveListener());
 
-        rowC = new LinearLayout(ctx);
-        rowC.setGravity(Gravity.CENTER_VERTICAL);
         tCompact = tv("", 15, Color.WHITE, true);
-        rowC.addView(tCompact);
-        tTrendC = trendChip();
-        rowC.addView(tTrendC, chipLp());
-        tCompactT = tv("", 15, Color.WHITE, true);
-        rowC.addView(tCompactT);
-        body.addView(rowC);
+        body.addView(tCompact);
 
         tSignal = tv("—", 30, Color.WHITE, true);
         body.addView(tSignal);
         tLevels = tv("", 13, Color.WHITE, false);
         body.addView(tLevels);
-        rowF = new LinearLayout(ctx);
-        rowF.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rf = new LinearLayout.LayoutParams(-2, -2);
-        rf.topMargin = dp(3);
-        rf.bottomMargin = dp(3);
-        tTrendF = trendChip();
-        rowF.addView(tTrendF, chipLp());
-        tAdx = tv("", 12, MUTED, false);
-        rowF.addView(tAdx);
-        body.addView(rowF, rf);
+
+        // lot table (same as the lot calculator)
+        table = new LinearLayout(ctx);
+        table.setOrientation(LinearLayout.VERTICAL);
+        table.setPadding(0, dp(6), 0, dp(4));
+        tLotL = tv("ទំហំ Lot ដែលត្រូវដាក់", 11, MUTED, false);
+        table.addView(tLotL);
+        tLot = tv("0.00", 34, RED, true);
+        table.addView(tLot);
+        tNote = tv("", 10, MUTED, false);
+        table.addView(tNote);
+        for (int r = 0; r < 3; r++) {
+            View line = new View(ctx);
+            line.setBackgroundColor(Color.parseColor("#33FFFFFF"));
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, 1);
+            ll.topMargin = dp(5);
+            ll.bottomMargin = dp(3);
+            table.addView(line, ll);
+            LinearLayout row = new LinearLayout(ctx);
+            for (int c = 0; c < 2; c++) {
+                int i = r * 2 + c;
+                LinearLayout cell = new LinearLayout(ctx);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cellL[i] = tv("", 10, MUTED, false);
+                cellV[i] = tv("", 15, Color.WHITE, true);
+                cell.addView(cellL[i]);
+                cell.addView(cellV[i]);
+                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            table.addView(row);
+        }
+        body.addView(table);
         tInfo = tv("", 12, MUTED, false);
         tInfo.setLineSpacing(0, 1.15f);
         body.addView(tInfo);
@@ -283,9 +297,9 @@ public class Overlay {
         tSignal.setVisibility(v);
         tLevels.setVisibility(v);
         tInfo.setVisibility(v);
-        rowF.setVisibility(v);
         tTimer.setVisibility(v);
-        rowC.setVisibility(compact ? View.VISIBLE : View.GONE);
+        table.setVisibility(compact || prefs.getInt("signal", 0) == 0 ? View.GONE : View.VISIBLE);
+        tCompact.setVisibility(compact ? View.VISIBLE : View.GONE);
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
         if (attached) wm.updateViewLayout(root, lp);
@@ -299,10 +313,13 @@ public class Overlay {
         size(tInfo, 12 * k);
         size(tTimer, 12 * k);
         size(tCompact, 15 * k);
-        size(tCompactT, 15 * k);
-        size(tTrendC, 13 * k);
-        size(tTrendF, 12 * k);
-        size(tAdx, 12 * k);
+        size(tLotL, 11 * k);
+        size(tLot, 34 * k);
+        size(tNote, 10 * k);
+        for (int i = 0; i < 6; i++) {
+            size(cellL[i], 10 * k);
+            size(cellV[i], 15 * k);
+        }
     }
 
     // ---------------- content ----------------
@@ -311,8 +328,6 @@ public class Overlay {
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
-        String tfe = "5m";
-        String tfL = Strategy.label(tfe), trL = Strategy.label(prefs.getString("ttf", "15m"));
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
         float price = prefs.getFloat("price", 0);
@@ -320,18 +335,14 @@ public class Overlay {
         boolean open = prefs.getBoolean("open", true);
 
         long now = System.currentTimeMillis() / 1000;
-        int secs = Strategy.seconds(tfe);
-        long left = secs - (now % secs);
-        String timer = String.format(Locale.US, "ទៀន %s បិទក្នុង %d:%02d", tfL, left / 60, left % 60);
+        long left = 300 - (now % 300);
+        String timer = String.format(Locale.US, "ទៀន M5 បិទក្នុង %d:%02d", left / 60, left % 60);
 
         String sigText = sig > 0 ? "BUY" : sig < 0 ? "SELL" : "រង់ចាំ";
         int col = sig > 0 ? GREEN : sig < 0 ? RED : Color.WHITE;
         bg.setStroke(dp(2), sig > 0 ? GREEN : sig < 0 ? RED : GOLD);
 
         String tr = trend > 0 ? "▲" : trend < 0 ? "▼" : "—";
-        String chipTxt = trL + " " + (checked.isEmpty() ? "…" : tr);
-        tTrendC.setText(chipTxt);
-        tTrendF.setText(chipTxt);
 
         if (checked.isEmpty()) {
             tSignal.setText("…");
@@ -339,9 +350,8 @@ public class Overlay {
             tLevels.setText("កំពុងទាញតម្លៃ");
             tInfo.setText("");
             tCompact.setText("… កំពុងទាញតម្លៃ");
-            tCompactT.setText("");
-            tAdx.setText("");
             tTimer.setText(timer);
+            table.setVisibility(View.GONE);
             return;
         }
 
@@ -353,18 +363,31 @@ public class Overlay {
         } else {
             tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
-        tAdx.setText(String.format(Locale.US, "ADX %.0f · RSI %.0f",
-                prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0)));
-        String info = String.format(Locale.US, "របៀប %s · ពិនិត្យ %s",
+        String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
+                tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
                 prefs.getInt("mode", 0) == 1 ? "លឿន" : "V3", checked);
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);
         tTimer.setText(timer);
 
-        tCompact.setText(sigText + " ·");
+        Lot lot = sig != 0 ? Lot.from(prefs, prefs.getString("rsym", sym)) : null;
+        table.setVisibility(compact || lot == null ? View.GONE : View.VISIBLE);
+        if (lot != null) {
+            tLot.setText(lot.lotText());
+            tNote.setText(lot.note());
+            tNote.setTextColor(lot.warn() ? RED : MUTED);
+            String[][] rows = lot.rows();
+            for (int i = 0; i < 6; i++) {
+                cellL[i].setText(rows[i][0]);
+                cellV[i].setText(rows[i][1]);
+                cellV[i].setTextColor(i == 2 ? RED : i == 3 ? GREEN : Color.WHITE);
+            }
+        }
+
+        tCompact.setText(String.format(Locale.US, "%s%s · M15 %s · %d:%02d",
+                sigText, lot != null ? " " + lot.lotText() : "", tr, left / 60, left % 60));
         tCompact.setTextColor(col);
-        tCompactT.setText(String.format(Locale.US, "· %d:%02d", left / 60, left % 60));
     }
 
     // ---------------- touch ----------------
@@ -417,32 +440,6 @@ public class Overlay {
     private int statusBar() {
         int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
-    }
-
-    /** Tappable trend-filter chip: M15 -> M1 -> M5 -> M15. */
-    private TextView trendChip() {
-        TextView t = tv("M15", 13, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(7), dp(1), dp(7), dp(1));
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(Color.parseColor("#33FFFFFF"));
-        d.setStroke(dp(1), Color.WHITE);
-        d.setCornerRadius(dp(6));
-        t.setBackground(d);
-        t.setOnClickListener(v -> {
-            String n = Strategy.nextTf(prefs.getString("ttf", "15m"));
-            prefs.edit().putString("ttf", n).putLong("lastBar", 0).putString("checked", "").apply();
-            render();
-            new Thread(() -> SignalService.check(ctx)).start();
-        });
-        return t;
-    }
-
-    private LinearLayout.LayoutParams chipLp() {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
-        l.leftMargin = dp(4);
-        l.rightMargin = dp(4);
-        return l;
     }
 
     // ---------------- helpers ----------------

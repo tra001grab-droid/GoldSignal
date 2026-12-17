@@ -150,10 +150,10 @@ public class Strategy {
     }
 
     // ---------------- rules ----------------
-    static Result evaluate(String sym, String tfe, String ttf, boolean useTrend) throws Exception {
+    static Result evaluate(String sym, boolean useTrend) throws Exception {
         String pair = pairFor(sym);
-        Bars m5 = fetch(pair, tfe, 300);
-        Bars m15 = fetch(pair, ttf, 600);
+        Bars m5 = fetch(pair, "5m", 300);
+        Bars m15 = fetch(pair, "15m", 600);
         if (m5.n < 50 || m15.n < 250) throw new Exception("Not enough price data");
 
         int n = m5.n;
@@ -207,38 +207,6 @@ public class Strategy {
             res.tp = res.price - td;
         }
         return res;
-    }
-
-    // ---------------- timeframes ----------------
-    /** Entry timeframes the user can pick, in Binance interval names. */
-    static final String[] TFS = {"1m", "5m", "15m"};
-
-    /** Trend filter runs one step higher: M1->M5, M5->M15, M15->H1. */
-    static String trendTf(String tf) {
-        return "1m".equals(tf) ? "5m" : "15m".equals(tf) ? "1h" : "15m";
-    }
-
-    static String label(String tf) {
-        switch (tf) {
-            case "1m": return "M1";
-            case "15m": return "M15";
-            case "1h": return "H1";
-            default: return "M5";
-        }
-    }
-
-    static int seconds(String tf) {
-        switch (tf) {
-            case "1m": return 60;
-            case "15m": return 900;
-            case "1h": return 3600;
-            default: return 300;
-        }
-    }
-
-    static String nextTf(String tf) {
-        for (int i = 0; i < TFS.length; i++) if (TFS[i].equals(tf)) return TFS[(i + 1) % TFS.length];
-        return "5m";
     }
 
     // ---------------- symbols ----------------

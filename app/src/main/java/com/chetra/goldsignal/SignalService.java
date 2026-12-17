@@ -104,7 +104,7 @@ public class SignalService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), fl);
         Notification n = b.setContentTitle("Gold Signal កំពុងតាមដានមាស")
-                .setContentText("ពិនិត្យរៀងរាល់ 10 វិនាទី")
+                .setContentText("ពិនិត្យរៀងរាល់ 10 វិនាទី · M5")
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(open)
                 .setOngoing(true)
@@ -123,14 +123,10 @@ public class SignalService extends Service {
         try {
             boolean fast = p.getInt("mode", 0) == 1;
             String sym = p.getString("sym", "XAUUSD");
-            String tfe = "5m";
-            String ttf = p.getString("ttf", "15m");
-            Strategy.Result r = Strategy.evaluate(sym, tfe, ttf, !fast);
+            Strategy.Result r = Strategy.evaluate(sym, !fast);
             p.edit()
                     .putString("checked", now)
                     .putString("rsym", sym)
-                    .putString("rtf", tfe)
-                    .putString("rttf", ttf)
                     .putString("error", "")
                     .putFloat("price", (float) r.price)
                     .putInt("trend", r.trend)
@@ -182,8 +178,7 @@ public class SignalService extends Service {
         String text = String.format(Locale.US,
                 "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
                 Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
-        Notification n = b.setContentTitle("សញ្ញា " + side + " " + r.sym + " "
-                + Strategy.label(prefs(c).getString("rtf", "5m")) + " (" + r.kind + ")")
+        Notification n = b.setContentTitle("សញ្ញា " + side + " " + r.sym + " M5 (" + r.kind + ")")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher)

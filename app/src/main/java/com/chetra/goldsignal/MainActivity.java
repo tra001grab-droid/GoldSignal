@@ -14,6 +14,12 @@ import android.os.Looper;
 import android.net.Uri;
 import android.provider.Settings;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.View;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,7 +37,10 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage, bMode, bSym, bTf;
+    private Button bStart, bOverlay, bUsage, bMode, bSym;
+    private LinearLayout lotBox;
+    private TextView tLot, tLotNote, tDir;
+    private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -55,7 +64,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("Gold Signal", 30, GOLD, true);
         root.addView(title);
-        root.addView(text("ច្បាប់ V3 · EMA 5/13 + RSI + តម្រងនិន្នាការ", 13, MUTED, false));
+        root.addView(text("ច្បាប់ V3 · M5 · EMA 5/13 + RSI + តម្រង M15", 13, MUTED, false));
 
         tStatus = text("", 13, MUTED, false);
         tStatus.setPadding(0, dp(10), 0, 0);
@@ -67,6 +76,59 @@ public class MainActivity extends Activity {
 
         tLevels = text("", 16, Color.WHITE, false);
         root.addView(tLevels);
+
+        // ---- lot table ----
+        lotBox = new LinearLayout(this);
+        lotBox.setOrientation(LinearLayout.VERTICAL);
+        lotBox.setPadding(dp(14), dp(12), dp(14), dp(14));
+        GradientDrawable box = new GradientDrawable();
+        box.setColor(Color.parseColor("#161616"));
+        box.setStroke(dp(1), Color.parseColor("#333333"));
+        box.setCornerRadius(dp(10));
+        lotBox.setBackground(box);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-1, -2);
+        lb.topMargin = dp(14);
+        root.addView(lotBox, lb);
+        tDir = text("BUY", 14, Color.BLACK, true);
+        tDir.setPadding(dp(10), dp(2), dp(10), dp(2));
+        lotBox.addView(tDir, new LinearLayout.LayoutParams(-2, -2));
+        TextView ll = text("ទំហំ Lot ដែលត្រូវដាក់", 14, MUTED, false);
+        ll.setPadding(0, dp(8), 0, 0);
+        lotBox.addView(ll);
+        tLot = text("0.00", 64, RED, true);
+        lotBox.addView(tLot);
+        tLotNote = text("", 13, MUTED, false);
+        lotBox.addView(tLotNote);
+        for (int r = 0; r < 3; r++) {
+            View line = new View(this);
+            line.setBackgroundColor(Color.parseColor("#333333"));
+            LinearLayout.LayoutParams lln = new LinearLayout.LayoutParams(-1, 1);
+            lln.topMargin = dp(12);
+            lln.bottomMargin = dp(8);
+            lotBox.addView(line, lln);
+            LinearLayout row = new LinearLayout(this);
+            for (int c = 0; c < 2; c++) {
+                int i = r * 2 + c;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cellL[i] = text("", 13, MUTED, false);
+                cellV[i] = text("", 22, Color.WHITE, true);
+                cell.addView(cellL[i]);
+                cell.addView(cellV[i]);
+                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            lotBox.addView(row);
+        }
+
+        // ---- account settings for the lot table ----
+        TextView aTitle = text("គណនីរបស់អ្នក (សម្រាប់គណនា Lot)", 15, Color.WHITE, true);
+        aTitle.setPadding(0, dp(18), 0, dp(4));
+        root.addView(aTitle);
+        LinearLayout inRow = new LinearLayout(this);
+        root.addView(inRow);
+        inRow.addView(field("លុយក្នុងគណនី $", "bal", 3000f), new LinearLayout.LayoutParams(0, -2, 1.3f));
+        inRow.addView(field("ប្រថុយ %", "risk", 1f), new LinearLayout.LayoutParams(0, -2, 1));
+        inRow.addView(field("Leverage 1:", "lev", 100f), new LinearLayout.LayoutParams(0, -2, 1));
 
         tPrice = text("", 22, Color.WHITE, true);
         tPrice.setPadding(0, dp(16), 0, 0);
@@ -112,22 +174,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(-1, dp(52));
         ls.topMargin = dp(10);
         root.addView(bSym, ls);
-
-        bTf = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
-        bTf.setTextSize(14);
-        bTf.setOnClickListener(v -> {
-            SharedPreferences sp = SignalService.prefs(this);
-            String t = Strategy.nextTf(sp.getString("ttf", "15m"));
-            sp.edit().putString("ttf", t).putLong("lastBar", 0).putString("checked", "").apply();
-            render();
-            new Thread(() -> {
-                SignalService.check(getApplicationContext());
-                ui.post(this::render);
-            }).start();
-        });
-        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-1, dp(52));
-        lt.topMargin = dp(10);
-        root.addView(bTf, lt);
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -195,6 +241,37 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** A small labelled number box that saves to prefs as you type. */
+    private LinearLayout field(String label, String key, float def) {
+        SharedPreferences p = SignalService.prefs(this);
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(0, 0, dp(8), 0);
+        f.addView(text(label, 12, MUTED, false));
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setTextColor(Color.WHITE);
+        e.setTextSize(18);
+        e.setSingleLine(true);
+        e.setText(Lot.num(p.getFloat(key, def)));
+        e.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            public void afterTextChanged(Editable ed) {
+                try {
+                    float v = Float.parseFloat(ed.toString().trim());
+                    if (v > 0) {
+                        p.edit().putFloat(key, v).apply();
+                        render();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        f.addView(e);
+        return f;
+    }
+
     private void toggle() {
         boolean running = SignalService.prefs(this).getBoolean("running", false);
         Intent i = new Intent(this, SignalService.class);
@@ -243,12 +320,10 @@ public class MainActivity extends Activity {
         bUsage.setText(Overlay.usageGranted(this)
                 ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
                 : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
-        String tf0 = p.getString("ttf", "15m");
-        bTf.setText("តម្រងនិន្នាការ: " + Strategy.label(tf0) + " · សញ្ញា M5 · ចុចដើម្បីប្តូរ");
         bSym.setText("សញ្ញាសម្រាប់: " + p.getString("sym", "XAUUSD") + " · ចុចដើម្បីប្តូរ");
         bMode.setText(p.getInt("mode", 0) == 1
-                ? "របៀប: លឿន (គ្មានតម្រងនិន្នាការ) · ចុចដើម្បីប្តូរ"
-                : "របៀប: តឹងរ៉ឹង V3 (មានតម្រងនិន្នាការ) · ចុចដើម្បីប្តូរ");
+                ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
+                : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");
@@ -260,6 +335,25 @@ public class MainActivity extends Activity {
         if (!err.isEmpty()) st.append("\n").append(err);
         tStatus.setText(st.toString());
         tStatus.setTextColor(err.isEmpty() ? MUTED : RED);
+
+        int sg = p.getInt("signal", 0);
+        lotBox.setVisibility(checked.isEmpty() || sg == 0 ? View.GONE : View.VISIBLE);
+        if (!checked.isEmpty() && sg != 0) {
+            Lot lot = Lot.from(p, p.getString("rsym", p.getString("sym", "XAUUSD")));
+            GradientDrawable chip = new GradientDrawable();
+            chip.setColor(sg > 0 ? GREEN : RED);
+            tDir.setBackground(chip);
+            tDir.setText(sg > 0 ? "BUY" : "SELL");
+            tLot.setText(lot.lotText());
+            tLotNote.setText(lot.note());
+            tLotNote.setTextColor(lot.warn() ? RED : MUTED);
+            String[][] rows = lot.rows();
+            for (int i = 0; i < 6; i++) {
+                cellL[i].setText(rows[i][0]);
+                cellV[i].setText(rows[i][1]);
+                cellV[i].setTextColor(i == 2 ? RED : i == 3 ? GREEN : Color.WHITE);
+            }
+        }
 
         if (checked.isEmpty()) {
             tSignal.setText("—");
@@ -285,21 +379,19 @@ public class MainActivity extends Activity {
                     Strategy.dist(rs, p.getFloat("sld", 0)), Strategy.dist(rs, p.getFloat("tpd", 0)),
                     Strategy.money001(rs, p.getFloat("sld", 0))));
         } else {
-            tLevels.setText("គ្មានសញ្ញាលើទៀនដែលទើបបិទ");
+            tLevels.setText("គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
         }
 
         tPrice.setText(String.format(Locale.US, "%s ≈ %s (អាចខុសពីតម្លៃ MT5)",
                 Strategy.pairFor(rs), Strategy.fmtPrice(rs, price)));
 
-        String rtf = p.getString("rtf", "5m");
-        String eL = Strategy.label(rtf), tL = Strategy.label(p.getString("rttf", "15m"));
         int trend = p.getInt("trend", 0);
         String tr = trend > 0 ? "ឡើង ▲" : trend < 0 ? "ចុះ ▼" : "អព្យាក្រឹត (ADX ទាប ឬគ្មានទិស)";
         tStats.setText(String.format(Locale.US,
-                "និន្នាការ %s: %s\nADX: %.1f (ត្រូវ ≥ 16)\nRSI %s: %.1f\nEMA5 %s · EMA13 %s\nATR %s: %s",
-                tL, tr, p.getFloat("adx", 0), eL, p.getFloat("rsi", 0),
+                "និន្នាការ M15: %s\nADX: %.1f (ត្រូវ ≥ 16)\nRSI M5: %.1f\nEMA5 %s · EMA13 %s\nATR M5: %s",
+                tr, p.getFloat("adx", 0), p.getFloat("rsi", 0),
                 Strategy.fmtPrice(rs, p.getFloat("fast", 0)), Strategy.fmtPrice(rs, p.getFloat("slow", 0)),
-                eL, Strategy.dist(rs, p.getFloat("atr", 0))));
+                Strategy.dist(rs, p.getFloat("atr", 0))));
 
         String hist = p.getString("history", "");
         tHistory.setText(hist.isEmpty() ? "មិនទាន់មានសញ្ញា" : hist);
