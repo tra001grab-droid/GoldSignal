@@ -158,6 +158,7 @@ public class SignalService extends Service {
                 for (int i = 0; i < Math.min(old.length, 19); i++) sb.append("\n").append(old[i]);
                 p.edit().putString("history", sb.toString()).apply();
                 notifySignal(c, side, r);
+                buzz3(c);
             }
             return r;
         } catch (Exception e) {
@@ -165,6 +166,33 @@ public class SignalService extends Service {
                     .putString("error", "មិនអាចទាញតម្លៃបាន: " + e.getClass().getSimpleName())
                     .apply();
             return null;
+        }
+    }
+
+    /** Vibrate 3 times as an ALARM, so it still buzzes when the phone is on silent / vibrate-off. */
+    static void buzz3(Context c) {
+        try {
+            long[] pat = {0, 450, 250, 450, 250, 450};
+            android.os.Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                v = ((android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE))
+                        .getDefaultVibrator();
+            } else {
+                v = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 33) {
+                v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1),
+                        android.os.VibrationAttributes.createForUsage(
+                                android.os.VibrationAttributes.USAGE_ALARM));
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1),
+                        new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+            } else {
+                v.vibrate(pat, -1);
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -184,7 +212,7 @@ public class SignalService extends Service {
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_ALL)
+                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH)
                 .build();
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
