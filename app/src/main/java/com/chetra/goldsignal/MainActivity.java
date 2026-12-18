@@ -238,6 +238,16 @@ public class MainActivity extends Activity {
                 sp.edit().putBoolean("watch_" + nm, !Syms.watched(sp, nm)).apply();
                 render();
             });
+            // press and hold: if it has BUY/SELL, show it on the floating window and open MT5
+            wb.setOnLongClickListener(v -> {
+                if (sigText(SignalService.prefs(this), nm).isEmpty()) {
+                    Toast.makeText(this, nm + ": គ្មាន BUY ឬ SELL ទេ", Toast.LENGTH_SHORT).show();
+                } else {
+                    startActivity(new Intent(this, OpenMt5Activity.class).putExtra("sym", nm)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+                return true;
+            });
             watchBtns[i] = wb;
             LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, dp(58), 1);
             wl.setMargins(dp(2), dp(3), dp(2), dp(3));
@@ -398,6 +408,21 @@ public class MainActivity extends Activity {
     protected void onPause() {
         ui.removeCallbacks(refresher);
         super.onPause();
+    }
+
+    /** "BUY", "SELL", "5 SELL" … for a symbol right now (V3 or any formula), "" if none. */
+    static String sigText(SharedPreferences p, String sym) {
+        String sc = p.getString("scan_" + sym, "");
+        if (p.getBoolean("f_v3", true) && (sc.endsWith("BUY") || sc.endsWith("SELL")))
+            return sc.endsWith("BUY") ? "BUY" : "SELL";
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < Formulas.IDS.length; i++) {
+            String id = Formulas.IDS[i], k = sym + "_" + id;
+            if (!Formulas.on(p, id) || p.getLong("fexp_" + k, 0) <= now) continue;
+            int s = p.getInt("fsig_" + k, 0);
+            if (s != 0) return (i + 1) + " " + (s > 0 ? "BUY" : "SELL");
+        }
+        return "";
     }
 
     /** A small labelled number box that saves to prefs as you type. */
@@ -564,8 +589,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < wn.length; i++) {
             boolean on = Syms.watched(p, wn[i]) || wn[i].equals(shown);
             String sc = p.getString("scan_" + wn[i], "");
-            watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !sc.isEmpty() ? "\n" + sc : ""));
-            watchBtns[i].setTextColor(on ? (sc.endsWith("BUY") ? GREEN : sc.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
+            String sg = sigText(p, wn[i]);
+            String line = sc.length() >= 5 ? sc.substring(0, 5) + " " + (sg.isEmpty() ? "—" : sg) : sg;
+            watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !line.isEmpty() ? "\n" + line : ""));
+            watchBtns[i].setTextColor(on ? (sg.contains("BUY") ? GREEN : sg.contains("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5"};
