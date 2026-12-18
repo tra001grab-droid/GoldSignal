@@ -50,7 +50,8 @@ public class SignalService extends Service {
         @Override
         public void run() {
             check(SignalService.this);
-            handler.postDelayed(this, INTERVAL_MS);
+            handler.postDelayed(this,
+                    Syms.get(prefs(SignalService.this).getString("sym", "XAUUSD")).yahoo ? 20_000 : INTERVAL_MS);
         }
     };
 
@@ -108,6 +109,12 @@ public class SignalService extends Service {
         super.onDestroy();
     }
 
+    /** Switch the watched symbol and check it right away. */
+    static void setSym(Context c, String s) {
+        prefs(c).edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
+        new Thread(() -> check(c)).start();
+    }
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("state", MODE_PRIVATE);
     }
@@ -128,7 +135,7 @@ public class SignalService extends Service {
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), fl);
-        Notification n = b.setContentTitle("Gold Signal កំពុងតាមដានមាស")
+        Notification n = b.setContentTitle("Gold Signal កំពុងតាមដាន")
                 .setContentText("ពិនិត្យរៀងរាល់ 10 វិនាទី · M5")
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(open)

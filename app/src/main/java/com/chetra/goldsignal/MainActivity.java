@@ -202,14 +202,15 @@ public class MainActivity extends Activity {
         bSym = button("", Color.parseColor("#2A2A2A"), GOLD);
         bSym.setTextSize(14);
         bSym.setOnClickListener(v -> {
-            SharedPreferences sp = SignalService.prefs(this);
-            String s = "EURUSD".equals(sp.getString("sym", "XAUUSD")) ? "XAUUSD" : "EURUSD";
-            sp.edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
-            render();
-            new Thread(() -> {
-                SignalService.check(getApplicationContext());
-                ui.post(this::render);
-            }).start();
+            String[] names = Syms.names();
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("ជ្រើសនិមិត្តសញ្ញា")
+                    .setItems(names, (dlg, which) -> {
+                        SignalService.setSym(getApplicationContext(), names[which]);
+                        render();
+                        ui.postDelayed(this::render, 2500);
+                    })
+                    .show();
         });
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(-1, dp(52));
         ls.topMargin = dp(10);
@@ -304,7 +305,9 @@ public class MainActivity extends Activity {
         root.addView(tHistory);
 
         TextView note = text(
-                "តម្លៃមកពី PAXG/USDT (Binance) ដែលជិតនឹងតម្លៃមាស តែអាចខុសពីតម្លៃ broker របស់អ្នកបន្តិច។ "
+                "តម្លៃមកពី Binance (XAUUSD, EURUSD, BTC, ETH) និង Yahoo Finance (GBPUSD, USDJPY, AUDUSD, XAGUSD, USOIL)។ "
+                        + "តម្លៃ XAGUSD និង USOIL យឺតប្រហែល 10 នាទី។ តម្លៃអាចខុសពី broker បន្តិច។ "
+                        + "ទំហំកិច្ចសន្យា (contract size) ខុសគ្នាតាម broker · ពិនិត្យក្នុង MT5 › Specification។ "
                         + "App នេះមិនបើក order ទេ ហើយគ្មានតម្រងព័ត៌មាន USD ដូច EA ឡើយ។ "
                         + "សូមពិនិត្យតម្លៃក្នុង MT5 មុនចូល។ ឧបករណ៍សិក្សា មិនមែនដំបូន្មានវិនិយោគទេ។",
                 12, MUTED, false);
@@ -429,7 +432,7 @@ public class MainActivity extends Activity {
         boolean open = p.getBoolean("open", true);
         StringBuilder st = new StringBuilder(running ? "● កំពុងតាមដាន" : "○ មិនទាន់តាមដាន");
         if (!checked.isEmpty()) st.append(" · ពិនិត្យចុងក្រោយ ").append(checked);
-        if (!open) st.append("\nទីផ្សារមាសបិទ (ចុងសប្តាហ៍) · គ្មានការជូនដំណឹង");
+        if (!open) st.append("\nទីផ្សារបិទ (ចុងសប្តាហ៍) · គ្មានការជូនដំណឹង");
         if (!err.isEmpty()) st.append("\n").append(err);
         tStatus.setText(st.toString());
         tStatus.setTextColor(err.isEmpty() ? MUTED : RED);
@@ -477,7 +480,7 @@ public class MainActivity extends Activity {
             tLevels.setText((lv != null ? lv + "\n" : "") + String.format(Locale.US,
                     "SL ចម្ងាយ %s · TP ចម្ងាយ %s\nវាស់ពីតម្លៃចូលពិតក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
                     Strategy.dist(rs, p.getFloat("sld", 0)), Strategy.dist(rs, p.getFloat("tpd", 0)),
-                    Strategy.money001(rs, p.getFloat("sld", 0))));
+                    Strategy.money001(rs, p.getFloat("sld", 0), price)));
         } else {
             String bl = p.getString("blocked", "");
             tLevels.setText(!bl.isEmpty() ? bl : "គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");

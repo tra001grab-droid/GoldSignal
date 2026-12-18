@@ -47,7 +47,7 @@ public class Overlay {
     private LinearLayout body;
     private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
     private TextView tLotL, tLot, tNote;
-    private LinearLayout table;
+    private LinearLayout table, picker;
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
@@ -183,10 +183,8 @@ public class Overlay {
         chip.setCornerRadius(dp(6));
         tSym.setBackground(chip);
         tSym.setOnClickListener(v -> {
-            String s = "EURUSD".equals(prefs.getString("sym", "XAUUSD")) ? "XAUUSD" : "EURUSD";
-            prefs.edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
-            render();
-            new Thread(() -> SignalService.check(ctx)).start();
+            picker.setVisibility(picker.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            if (attached) wm.updateViewLayout(root, lp);
         });
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(24));
         sl.rightMargin = dp(6);
@@ -194,6 +192,36 @@ public class Overlay {
         bar.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         body.addView(bar);
         bar.setOnTouchListener(new MoveListener());
+
+        // symbol picker (tap the yellow chip to open)
+        picker = new LinearLayout(ctx);
+        picker.setOrientation(LinearLayout.VERTICAL);
+        picker.setVisibility(View.GONE);
+        String[] names = Syms.names();
+        LinearLayout prow = null;
+        for (int i = 0; i < names.length; i++) {
+            if (i % 3 == 0) {
+                prow = new LinearLayout(ctx);
+                picker.addView(prow);
+            }
+            final String nm = names[i];
+            TextView c = tv(nm, 11, Color.WHITE, true);
+            c.setGravity(Gravity.CENTER);
+            GradientDrawable cb = new GradientDrawable();
+            cb.setColor(Color.parseColor("#333333"));
+            cb.setCornerRadius(dp(6));
+            c.setBackground(cb);
+            c.setOnClickListener(v -> {
+                picker.setVisibility(View.GONE);
+                SignalService.setSym(ctx, nm);
+                render();
+                if (attached) wm.updateViewLayout(root, lp);
+            });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(28), 1);
+            cl.setMargins(dp(2), dp(2), dp(2), dp(2));
+            prow.addView(c, cl);
+        }
+        body.addView(picker);
 
         tCompact = tv("", 15, Color.WHITE, true);
         body.addView(tCompact);
@@ -365,11 +393,12 @@ public class Overlay {
             tLevels.setText(lv != null ? lv + "\n(" + d + ")" : d);
         } else {
             String bl = prefs.getString("blocked", "");
-            tLevels.setText(!bl.isEmpty() ? bl : open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
+            tLevels.setText(!bl.isEmpty() ? bl : open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារបិទ");
         }
         String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
                 tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
                 "V3", checked);
+        if (Syms.get(prefs.getString("rsym", sym)).delayed) info += "\n⚠ តម្លៃ " + prefs.getString("rsym", sym) + " យឺត ~10 នាទី";
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);

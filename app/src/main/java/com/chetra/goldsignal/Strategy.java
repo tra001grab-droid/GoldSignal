@@ -1,6 +1,7 @@
 package com.chetra.goldsignal;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -44,17 +45,78 @@ public class Strategy {
     }
 
     // ---------------- data ----------------
-    static Bars fetch(String pair, String interval, int limit) throws Exception {
-        URL u = new URL(BASE + pair + "&interval=" + interval + "&limit=" + limit);
-        HttpURLConnection con = (HttpURLConnection) u.openConnection();
+    private static final java.util.Map<String, Object[]> cache = new java.util.HashMap<>();
+
+    /** Candles for a symbol from Binance or Yahoo. M15 is cached for 60 s. */
+    static Bars fetch(Syms.Info s, String interval, int limit) throws Exception {
+        String key = s.ticker + interval;
+        if ("15m".equals(interval)) {
+            synchronized (cache) {
+                Object[] c = cache.get(key);
+                if (c != null && System.currentTimeMillis() - (Long) c[1] < 60_000) return (Bars) c[0];
+            }
+        }
+        Bars b = s.yahoo ? fetchYahoo(s.ticker, interval, limit) : fetch(s.ticker, interval, limit);
+        if ("15m".equals(interval)) {
+            synchronized (cache) { cache.put(key, new Object[]{b, System.currentTimeMillis()}); }
+        }
+        return b;
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(15000);
         con.setReadTimeout(15000);
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) GoldSignal");
         try (InputStream in = con.getInputStream()) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int r;
             while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
-            JSONArray a = new JSONArray(bo.toString("UTF-8"));
+            return bo.toString("UTF-8");
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** Yahoo Finance chart API; the last element is the bar still forming. */
+    static Bars fetchYahoo(String ticker, String interval, int limit) throws Exception {
+        String range = "5m".equals(interval) ? "5d" : "15d";
+        String js = get("https://query1.finance.yahoo.com/v8/finance/chart/"
+                + java.net.URLEncoder.encode(ticker, "UTF-8") + "?interval=" + interval + "&range=" + range);
+        JSONObject res = new JSONObject(js).getJSONObject("chart").getJSONArray("result").getJSONObject(0);
+        JSONArray ts = res.getJSONArray("timestamp");
+        JSONObject q = res.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0);
+        JSONArray o = q.getJSONArray("open"), h = q.getJSONArray("high"), l = q.getJSONArray("low"), c = q.getJSONArray("close");
+        int n = ts.length();
+        long[] tt = new long[n];
+        double[] oo = new double[n], hh = new double[n], ll = new double[n], cc = new double[n];
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            double cl = c.optDouble(i, Double.NaN), hi = h.optDouble(i, Double.NaN),
+                    lo = l.optDouble(i, Double.NaN), op = o.optDouble(i, Double.NaN);
+            if (Double.isNaN(cl) || Double.isNaN(hi) || Double.isNaN(lo)) continue;
+            tt[k] = ts.getLong(i) * 1000L;
+            oo[k] = Double.isNaN(op) ? cl : op;
+            hh[k] = hi;
+            ll[k] = lo;
+            cc[k] = cl;
+            k++;
+        }
+        int from = Math.max(0, k - limit);
+        Bars b = new Bars();
+        b.n = k - from;
+        b.t = java.util.Arrays.copyOfRange(tt, from, k);
+        b.o = java.util.Arrays.copyOfRange(oo, from, k);
+        b.h = java.util.Arrays.copyOfRange(hh, from, k);
+        b.l = java.util.Arrays.copyOfRange(ll, from, k);
+        b.c = java.util.Arrays.copyOfRange(cc, from, k);
+        return b;
+    }
+
+    static Bars fetch(String pair, String interval, int limit) throws Exception {
+        {
+            JSONArray a = new JSONArray(get(BASE + pair + "&interval=" + interval + "&limit=" + limit));
             Bars b = new Bars();
             b.n = a.length();
             b.t = new long[b.n];
@@ -71,8 +133,6 @@ public class Strategy {
                 b.c[i] = Double.parseDouble(k.getString(4));
             }
             return b;
-        } finally {
-            con.disconnect();
         }
     }
 
@@ -151,9 +211,9 @@ public class Strategy {
 
     // ---------------- rules ----------------
     static Result evaluate(String sym, boolean useTrend) throws Exception {
-        String pair = pairFor(sym);
-        Bars m5 = fetch(pair, "5m", 300);
-        Bars m15 = fetch(pair, "15m", 600);
+        Syms.Info si = Syms.get(sym);
+        Bars m5 = fetch(si, "5m", 300);
+        Bars m15 = fetch(si, "15m", 600);
         if (m5.n < 50 || m15.n < 250) throw new Exception("Not enough price data");
 
         int n = m5.n;
@@ -188,7 +248,7 @@ public class Strategy {
         res.atr = a[i1];
         res.fast = f[i1];
         res.slow = s[i1];
-        res.marketOpen = goldMarketOpen(System.currentTimeMillis());
+        res.marketOpen = marketOpen(sym, System.currentTimeMillis());
 
         double sd = a[i1] * SL_ATR, td = a[i1] * TP_ATR;
         res.slDist = sd;
@@ -208,10 +268,10 @@ public class Strategy {
     }
 
     // ---------------- symbols ----------------
-    static boolean isFx(String sym) { return "EURUSD".equals(sym); }
+    static boolean isFx(String sym) { return Syms.get(sym).fx; }
 
     /** Binance pair used as the price source for each MT5 symbol. */
-    static String pairFor(String sym) { return isFx(sym) ? "EURUSDT" : "PAXGUSDT"; }
+    static String pairFor(String sym) { return Syms.get(sym).source; }
 
     static int trendAt(double[] tf, double[] ts, double[] ad, int j) {
         if (ad[j] < MIN_ADX) return 0;
@@ -232,18 +292,23 @@ public class Strategy {
     }
 
     static String fmtPrice(String sym, double v) {
-        return String.format(java.util.Locale.US, isFx(sym) ? "%.5f" : "%.2f", v);
+        return String.format(java.util.Locale.US, "%." + Syms.get(sym).digits + "f", v);
     }
 
-    /** A price distance: pips for EURUSD, dollars for gold. */
+    /** A price distance: pips for forex, price units ($) for the rest. */
     static String dist(String sym, double d) {
-        return isFx(sym)
-                ? String.format(java.util.Locale.US, "%.1f pips", d / 0.0001)
-                : String.format(java.util.Locale.US, "$%.2f", d);
+        Syms.Info i = Syms.get(sym);
+        return i.fx
+                ? String.format(java.util.Locale.US, "%.1f pips", d / i.pip)
+                : "$" + fmtPrice(sym, d);
     }
 
-    /** Money moved by that distance at 0.01 lot (EURUSD 1,000 units, gold 1 oz). */
-    static double money001(String sym, double d) { return isFx(sym) ? d * 1000 : d; }
+    /** Money moved by that distance at 0.01 lot. */
+    static double money001(String sym, double d, double price) { return Syms.money(sym, d, 0.01, price); }
+
+    static boolean marketOpen(String sym, long ms) {
+        return Syms.get(sym).crypto || goldMarketOpen(ms);
+    }
 
     /** Spot gold is closed from Friday 21:00 to Sunday 23:00 UTC (PAXG keeps trading). */
     static boolean goldMarketOpen(long ms) {

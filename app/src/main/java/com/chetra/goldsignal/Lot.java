@@ -23,37 +23,36 @@ class Lot {
 
     /** Always trade a fixed size (default 0.01) for both BUY and SELL. */
     void fix(String sym, double size, double slDist, double tpDist, double price) {
-        boolean fx = Strategy.isFx(sym);
-        double units = fx ? 100000 : 100, pip = fx ? 0.0001 : 0.1;
+        double pip = Syms.get(sym).pip;
         fixed = true;
         tooSmall = false;
         lots = size;
-        loss = lots * slDist * units;
-        profit = lots * tpDist * units;
-        margin = leverage > 0 ? lots * units * price / leverage : 0;
-        pipValue = lots * units * pip;
+        loss = Syms.money(sym, slDist, lots, price);
+        profit = Syms.money(sym, tpDist, lots, price);
+        margin = Syms.margin(sym, lots, price, leverage);
+        pipValue = Syms.money(sym, pip, lots, price);
+        slPips = slDist / pip;
+        tpPips = tpDist / pip;
         marginHigh = margin > balance * 0.5;
     }
 
     static Lot calc(String sym, double bal, double riskPct, double lev,
                     double slDist, double tpDist, double price) {
         Lot r = new Lot();
-        boolean fx = Strategy.isFx(sym);
-        double units = fx ? 100000 : 100;
-        double pip = fx ? 0.0001 : 0.1;
+        double pip = Syms.get(sym).pip;
         r.balance = bal;
         r.riskPct = riskPct;
         r.leverage = lev;
         r.riskMoney = bal * riskPct / 100.0;
-        double lossPerLot = slDist * units;
+        double lossPerLot = Syms.money(sym, slDist, 1, price);
         double lots = lossPerLot > 0 ? Math.floor(r.riskMoney / lossPerLot * 100 + 1e-9) / 100.0 : 0;
         r.tooSmall = lots < 0.01;
         if (r.tooSmall) lots = 0.01;
         r.lots = lots;
         r.loss = lots * lossPerLot;
-        r.profit = lots * tpDist * units;
-        r.margin = lev > 0 ? lots * units * price / lev : 0;
-        r.pipValue = lots * units * pip;
+        r.profit = Syms.money(sym, tpDist, lots, price);
+        r.margin = Syms.margin(sym, lots, price, lev);
+        r.pipValue = Syms.money(sym, pip, lots, price);
         r.slPips = slDist / pip;
         r.tpPips = tpDist / pip;
         r.marginHigh = r.margin > bal * 0.5;
