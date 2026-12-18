@@ -12,9 +12,9 @@ import java.util.TimeZone;
  */
 class Formulas {
 
-    static final String[] IDS = {"f1", "f2", "f3", "f4"};
-    static final String[] NAMES = {"1 London Breakout", "2 Trend H1", "3 Supertrend H1", "4 Donchian H1"};
-    static final String[] SHORT = {"London", "Trend", "Supertrend", "Donchian"};
+    static final String[] IDS = {"f1", "f2", "f3", "f4", "f5"};
+    static final String[] NAMES = {"1 London Breakout", "2 Trend H1", "3 Supertrend H1", "4 Donchian H1", "5 MA 20/50 H1"};
+    static final String[] SHORT = {"London", "Trend", "Supertrend", "Donchian", "MA Cross"};
     static final String[] SYMS = Syms.names();
 
     static boolean supports(String sym) { return Syms.ALL.containsKey(sym); }
@@ -46,6 +46,7 @@ class Formulas {
             case "f1": r = london(si); break;
             case "f2": r = trendPullback(si); break;
             case "f3": r = supertrend(si); break;
+            case "f5": r = maCross(si); break;
             default: r = donchian(si); break;
         }
         r.sym = sym;
@@ -175,6 +176,31 @@ class Formulas {
         if (b.c[i] > hi && b.c[i - 1] <= hiP) r.signal = 1;
         else if (b.c[i] < lo && b.c[i - 1] >= loP) r.signal = -1;
         r.slDist = 2 * a[i];
+        r.tpDist = 2 * r.slDist;
+        return r;
+    }
+
+    // ---------- 5. MA 20 / MA 50 cross on H1 (SL beyond the last swing, TP = 2 x SL) ----------
+    static Strategy.Result maCross(Syms.Info si) throws Exception {
+        Strategy.Bars b = Strategy.fetch(si, "1h", 300);
+        Strategy.Result r = new Strategy.Result();
+        int n = b.n, i = n - 2;               // the crossing candle must be CLOSED
+        r.price = b.c[n - 1];
+        r.barTime = b.t[i];
+        r.kind = "MA 20/50";
+        double[] f = Strategy.ema(b.c, 20), s = Strategy.ema(b.c, 50), a = Strategy.atr(b, 14);
+        r.atr = a[i];
+        r.fast = f[i];
+        r.slow = s[i];
+        r.trend = f[i] > s[i] ? 1 : -1;
+        if (f[i - 1] <= s[i - 1] && f[i] > s[i]) {
+            r.signal = 1;
+            r.slDist = b.c[i] - ll(b, i - 9, i + 1);     // below the lowest low of the last 10 candles
+        } else if (f[i - 1] >= s[i - 1] && f[i] < s[i]) {
+            r.signal = -1;
+            r.slDist = hh(b, i - 9, i + 1) - b.c[i];     // above the highest high of the last 10 candles
+        }
+        r.slDist = Math.min(Math.max(r.slDist, 0.5 * a[i]), 3 * a[i]);
         r.tpDist = 2 * r.slDist;
         return r;
     }

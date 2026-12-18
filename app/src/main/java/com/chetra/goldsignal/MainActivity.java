@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
-    private final Button[] fBtns = new Button[5];
+    private final Button[] fBtns = new Button[6];
     private TextView tForm;
     private final Button[] watchBtns = new Button[Syms.names().length];
     private LinearLayout lotBox;
@@ -248,8 +248,8 @@ public class MainActivity extends Activity {
         TextView fTitle = text("រូបមន្ត (គ្រប់និមិត្តសញ្ញា · ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
         fTitle.setPadding(0, dp(14), 0, dp(4));
         root.addView(fTitle);
-        String[] fids = {"v3", "f1", "f2", "f3", "f4"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian"};
+        String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5"};
+        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50"};
         LinearLayout fr = null;
         for (int i = 0; i < fids.length; i++) {
             if (i % 3 == 0) {
@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
         tForm.setPadding(0, dp(4), 0, 0);
         root.addView(tForm);
         root.addView(text("1 London: ម៉ោងបំបែក 14:00–18:00 · 2 Trend: H4 និន្នាការ + H1 ត្រលប់ EMA20 · "
-                + "3 Supertrend H1 · 4 Donchian 20 H1 · TP 1:1.5–1:2", 11, MUTED, false));
+                + "3 Supertrend H1 · 4 Donchian 20 H1 · 5 MA20 កាត់ MA50 លើ H1 · TP 1:1.5–1:2", 11, MUTED, false));
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -568,8 +568,8 @@ public class MainActivity extends Activity {
             watchBtns[i].setTextColor(on ? (sc.endsWith("BUY") ? GREEN : sc.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
-        String[] fids = {"v3", "f1", "f2", "f3", "f4"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian"};
+        String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5"};
+        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50"};
         for (int i = 0; i < fids.length; i++) {
             boolean on = p.getBoolean("f_" + fids[i], true);
             fBtns[i].setText((on ? "✓ " : "") + flab[i]);
