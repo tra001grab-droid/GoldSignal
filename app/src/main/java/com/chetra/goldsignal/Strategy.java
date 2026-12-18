@@ -319,13 +319,28 @@ public class Strategy {
 
     /** "SL 3667.80 · TP 3677.90" in MT5 prices, using the user's calibrated offset; null if not calibrated. */
     static String levels(android.content.SharedPreferences p, String sym, int sig) {
+        double[] v = prices(p, sym, sig);
+        if (v == null) return null;
+        return "ចូល≈" + fmtPrice(sym, v[0])
+                + "\nSL " + fmtPrice(sym, v[1])
+                + " · TP " + fmtPrice(sym, v[2]);
+    }
+
+    /**
+     * {entry, SL, TP} as MT5 prices if you enter now. Forex prices are close to MT5 already;
+     * gold/silver need the user's calibration (offset) first. null if unknown.
+     */
+    static double[] prices(android.content.SharedPreferences p, String sym, int sig) {
+        if (sig == 0) return null;
         String k = "off_" + sym;
-        if (sig == 0 || !p.contains(k)) return null;
-        double e = p.getFloat("price", 0) + p.getFloat(k, 0);
+        double off;
+        if (p.contains(k)) off = p.getFloat(k, 0);
+        else if (Syms.get(sym).fx) off = 0;
+        else return null;
+        double e = p.getFloat("price", 0) + off;
+        if (e <= 0) return null;
         double sl = p.getFloat("sld", 0), tp = p.getFloat("tpd", 0);
-        return "ចូល≈" + fmtPrice(sym, e)
-                + "\nSL " + fmtPrice(sym, sig > 0 ? e - sl : e + sl)
-                + " · TP " + fmtPrice(sym, sig > 0 ? e + tp : e - tp);
+        return new double[]{e, sig > 0 ? e - sl : e + sl, sig > 0 ? e + tp : e - tp};
     }
 
     static String fmtPrice(String sym, double v) {

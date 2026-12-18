@@ -418,6 +418,16 @@ public class Overlay {
                 cellV[i].setText(rows[i][1]);
                 cellV[i].setTextColor(i == 2 ? RED : i == 3 ? GREEN : Color.WHITE);
             }
+            String ls = prefs.getString("rsym", sym);
+            double[] pv = Strategy.prices(prefs, ls, sig);
+            if (pv != null) {
+                cellL[0].setText("TP · " + rows[0][1]);
+                cellV[0].setText(Strategy.fmtPrice(ls, pv[2]));
+                cellV[0].setTextColor(GREEN);
+                cellL[1].setText("SL · " + rows[1][1]);
+                cellV[1].setText(Strategy.fmtPrice(ls, pv[1]));
+                cellV[1].setTextColor(RED);
+            }
         }
 
         tCompact.setText(String.format(Locale.US, "%s%s · M15 %s · %d:%02d",
