@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage, bMode, bSym, bSound, bVib;
+    private Button bLotMode, bStart, bOverlay, bUsage, bMode, bSym, bSound, bVib;
     private TextView tVol;
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
@@ -129,6 +129,16 @@ public class MainActivity extends Activity {
         root.addView(inRow);
         inRow.addView(field("លុយក្នុងគណនី $", "bal", 3000f), new LinearLayout.LayoutParams(0, -2, 1.3f));
         inRow.addView(field("ប្រថុយ %", "risk", 1f), new LinearLayout.LayoutParams(0, -2, 1));
+        bLotMode = button("", Color.parseColor("#2A2A2A"), GOLD);
+        bLotMode.setTextSize(14);
+        bLotMode.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("fixed_lot", !sp.getBoolean("fixed_lot", true)).apply();
+            render();
+        });
+        LinearLayout.LayoutParams llm = new LinearLayout.LayoutParams(-1, dp(48));
+        llm.topMargin = dp(8);
+        root.addView(bLotMode, llm);
         inRow.addView(field("Leverage 1:", "lev", 100f), new LinearLayout.LayoutParams(0, -2, 1));
 
         tPrice = text("", 22, Color.WHITE, true);
@@ -376,6 +386,9 @@ public class MainActivity extends Activity {
         bMode.setText(p.getInt("mode", 0) == 1
                 ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
                 : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
+        bLotMode.setText(p.getBoolean("fixed_lot", true)
+                ? "Lot: ថេរ 0.01 រហូត · ចុចដើម្បីគណនាតាម %"
+                : "Lot: គណនាតាមប្រថុយ % · ចុចដើម្បីប្រើ 0.01 ថេរ");
         boolean so = p.getBoolean("sound_on", true), vi = p.getBoolean("vib_on", true);
         bSound.setText(so ? "🔔 សំឡេង: បើក" : "🔕 សំឡេង: បិទ");
         bSound.setTextColor(so ? GREEN : MUTED);

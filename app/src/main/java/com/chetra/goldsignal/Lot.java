@@ -11,11 +11,28 @@ import java.util.Locale;
 class Lot {
     double balance, riskPct, leverage, riskMoney;
     double lots, loss, profit, margin, pipValue, slPips, tpPips;
-    boolean tooSmall, marginHigh;
+    boolean tooSmall, marginHigh, fixed;
 
     static Lot from(SharedPreferences p, String sym) {
-        return calc(sym, p.getFloat("bal", 3000f), p.getFloat("risk", 1f), p.getFloat("lev", 100f),
+        Lot r = calc(sym, p.getFloat("bal", 3000f), p.getFloat("risk", 1f), p.getFloat("lev", 100f),
                 p.getFloat("sld", 0), p.getFloat("tpd", 0), p.getFloat("price", 0));
+        if (p.getBoolean("fixed_lot", true)) r.fix(sym, 0.01, p.getFloat("sld", 0), p.getFloat("tpd", 0),
+                p.getFloat("price", 0));
+        return r;
+    }
+
+    /** Always trade a fixed size (default 0.01) for both BUY and SELL. */
+    void fix(String sym, double size, double slDist, double tpDist, double price) {
+        boolean fx = Strategy.isFx(sym);
+        double units = fx ? 100000 : 100, pip = fx ? 0.0001 : 0.1;
+        fixed = true;
+        tooSmall = false;
+        lots = size;
+        loss = lots * slDist * units;
+        profit = lots * tpDist * units;
+        margin = leverage > 0 ? lots * units * price / leverage : 0;
+        pipValue = lots * units * pip;
+        marginHigh = margin > balance * 0.5;
     }
 
     static Lot calc(String sym, double bal, double riskPct, double lev,
@@ -46,6 +63,13 @@ class Lot {
     String lotText() { return String.format(Locale.US, "%.2f", lots); }
 
     String note() {
+        if (fixed) {
+            double pct = balance > 0 ? loss / balance * 100 : 0;
+            String s = String.format(Locale.US, "Lot ថេរ 0.01 (BUY និង SELL) · ខាតបើប៉ះ SL $%s = %.1f%% នៃគណនី",
+                    money(loss), pct);
+            if (marginHigh) s += " · Margin ច្រើនជាងពាក់កណ្តាលគណនី!";
+            return s;
+        }
         if (tooSmall) return String.format(Locale.US,
                 "⚠ សូម្បីតែ 0.01 lot ក៏ខាតលើសពី %s%% ដែរ។ កុំចូល order នេះ ឬទុកលុយច្រើនជាងនេះ។",
                 num(riskPct));
@@ -55,7 +79,7 @@ class Lot {
         return s;
     }
 
-    boolean warn() { return tooSmall || marginHigh; }
+    boolean warn() { return tooSmall || marginHigh || (fixed && balance > 0 && loss / balance > 0.05); }
 
     /** label/value pairs for the 2-column table */
     String[][] rows() {
