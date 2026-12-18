@@ -589,10 +589,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < wn.length; i++) {
             boolean on = Syms.watched(p, wn[i]) || wn[i].equals(shown);
             String sc = p.getString("scan_" + wn[i], "");
-            String sg = sigText(p, wn[i]);
-            String line = sc.length() >= 5 ? sc.substring(0, 5) + " " + (sg.isEmpty() ? "—" : sg) : sg;
+            String wsg = sigText(p, wn[i]);
+            String line = sc.length() >= 5 ? sc.substring(0, 5) + " " + (wsg.isEmpty() ? "—" : sg) : wsg;
             watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !line.isEmpty() ? "\n" + line : ""));
-            watchBtns[i].setTextColor(on ? (sg.contains("BUY") ? GREEN : sg.contains("SELL") ? RED : Color.WHITE) : MUTED);
+            watchBtns[i].setTextColor(on ? (wsg.contains("BUY") ? GREEN : wsg.contains("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5"};
