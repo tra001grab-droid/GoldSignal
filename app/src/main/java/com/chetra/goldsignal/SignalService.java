@@ -161,6 +161,17 @@ public class SignalService extends Service {
         try {
             Strategy.Result r = Strategy.evaluate(sym, true);
             String blocked = process(c, r);
+            // gold / silver: learn the gap between our data and the real spot price (once a minute)
+            if (("XAUUSD".equals(sym) || "XAGUSD".equals(sym))
+                    && System.currentTimeMillis() - p.getLong("spotMs_" + sym, 0) > 60_000) {
+                try {
+                    double spot = Strategy.fetchSpot(sym.substring(0, 3));
+                    if (spot > 0 && r.price > 0 && Math.abs(spot - r.price) < r.price * 0.03)
+                        p.edit().putFloat("aoff_" + sym, (float) (spot - r.price))
+                                .putLong("spotMs_" + sym, System.currentTimeMillis()).apply();
+                } catch (Exception ignored) {
+                }
+            }
             if (r.signal != 0 && Formulas.supports(sym) && !p.getBoolean("f_v3", true)) r.signal = 0;
             String showKind = "V3";
             if (r.signal == 0 && Formulas.supports(sym)) {

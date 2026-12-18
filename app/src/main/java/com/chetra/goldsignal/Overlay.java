@@ -434,11 +434,10 @@ public class Overlay {
                 copySL = Strategy.fmtPrice(csym, cpv[1]);
                 copyTP = Strategy.fmtPrice(csym, cpv[2]);
             } else {
-                copySL = Strategy.fmtPrice(csym, prefs.getFloat("sld", 0));
-                copyTP = Strategy.fmtPrice(csym, prefs.getFloat("tpd", 0));
+                copySL = copyTP = "";   // never copy a distance: it is not a price for MT5
             }
-            cSL.setText("SL " + (cpv != null ? copySL : "±" + copySL) + " ⧉");
-            cTP.setText("TP " + (cpv != null ? copyTP : "±" + copyTP) + " ⧉");
+            cSL.setText(cpv != null ? "SL " + copySL + " ⧉" : "SL: កំពុងរកតម្លៃ…");
+            cTP.setText(cpv != null ? "TP " + copyTP + " ⧉" : "TP: កំពុងរកតម្លៃ…");
         } else {
             copySL = copyTP = "";
         }

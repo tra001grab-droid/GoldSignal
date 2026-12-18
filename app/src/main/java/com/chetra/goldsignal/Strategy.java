@@ -151,6 +151,12 @@ public class Strategy {
         return b;
     }
 
+    /** Live spot price of gold (XAU) or silver (XAG) from gold-api.com. */
+    static double fetchSpot(String metal) throws Exception {
+        JSONObject o = new JSONObject(get("https://api.gold-api.com/price/" + metal));
+        return o.getDouble("price");
+    }
+
     static Bars fetch(String pair, String interval, int limit) throws Exception {
         {
             JSONArray a = new JSONArray(get(BASE + pair + "&interval=" + interval + "&limit=" + limit));
@@ -334,7 +340,8 @@ public class Strategy {
         if (sig == 0) return null;
         String k = "off_" + sym;
         double off;
-        if (p.contains(k)) off = p.getFloat(k, 0);
+        if (p.contains(k)) off = p.getFloat(k, 0);                 // user calibrated
+        else if (p.contains("aoff_" + sym)) off = p.getFloat("aoff_" + sym, 0);  // live spot price
         else if (Syms.get(sym).fx) off = 0;
         else return null;
         double e = p.getFloat("price", 0) + off;
