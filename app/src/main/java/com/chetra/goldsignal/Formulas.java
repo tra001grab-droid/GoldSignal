@@ -28,7 +28,7 @@ class Formulas {
             boolean window = (h >= 7 && h < 11) || (h == 11 && m < 15);
             return window && now - lastMs >= 60_000;
         }
-        return now - lastMs >= 5 * 60_000;
+        return now - lastMs >= ("1h".equals(tf) ? 5 * 60_000 : 60_000);
     }
 
     static int index(String id) {
@@ -37,7 +37,19 @@ class Formulas {
     }
 
     /** How long a signal stays "current" after its candle closed. */
-    static long life(String id) { return "f1".equals(id) ? 15 * 60_000L : 60 * 60_000L; }
+    /** Signal timeframe chosen in the app: "5m", "15m" or "1h" (default). */
+    static volatile String tf = "1h";
+
+    static long tfMs(String t) { return "5m".equals(t) ? 300_000L : "15m".equals(t) ? 900_000L : 3_600_000L; }
+
+    static String trendTf(String t) { return "5m".equals(t) ? "15m" : "15m".equals(t) ? "1h" : "4h"; }
+
+    static String label(String t) { return "5m".equals(t) ? "M5" : "15m".equals(t) ? "M15" : "H1"; }
+
+    /** London uses M5 bars on M5, otherwise M15. */
+    static String londonTf() { return "5m".equals(tf) ? "5m" : "15m"; }
+
+    static long life(String id) { return "f1".equals(id) ? tfMs(londonTf()) : tfMs(tf); }
 
     static Strategy.Result evaluate(String sym, String id) throws Exception {
         Syms.Info si = Syms.get(sym);
@@ -61,9 +73,11 @@ class Formulas {
 
     // ---------- 1. London breakout (M15) ----------
     static Strategy.Result london(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, "15m", 200);
+        String lt = londonTf();
+        Strategy.Bars b = Strategy.fetch(si, lt, "5m".equals(lt) ? 400 : 200);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;                // last closed bar
+        int need = "5m".equals(lt) ? 60 : 20;
         r.price = b.c[n - 1];
         r.barTime = b.t[i];
         r.kind = "London";
@@ -88,7 +102,7 @@ class Formulas {
                 cnt++;
             }
         }
-        if (cnt < 20) return r;
+        if (cnt < need) return r;
         // first close outside the range today
         for (int k = 0; k < i; k++) {
             if (b.t[k] >= d7 && (b.c[k] > hi || b.c[k] < lo)) return r;   // already broke earlier
@@ -107,13 +121,13 @@ class Formulas {
 
     // ---------- 2. H4 trend + H1 pullback to EMA20 ----------
     static Strategy.Result trendPullback(Syms.Info si) throws Exception {
-        Strategy.Bars h4 = Strategy.fetch(si, "4h", 400);
-        Strategy.Bars h1 = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars h4 = Strategy.fetch(si, trendTf(tf), 400);
+        Strategy.Bars h1 = Strategy.fetch(si, tf, 300);
         Strategy.Result r = new Strategy.Result();
         int n = h1.n, i = n - 2, j = h4.n - 2;
         r.price = h1.c[n - 1];
         r.barTime = h1.t[i];
-        r.kind = "Trend H1";
+        r.kind = "Trend " + label(tf);
         double[] f4 = Strategy.ema(h4.c, 50), s4 = Strategy.ema(h4.c, 200);
         double[] e20 = Strategy.ema(h1.c, 20), a = Strategy.atr(h1, 14);
         r.atr = a[i];
@@ -130,7 +144,7 @@ class Formulas {
 
     // ---------- 3. Supertrend (10, 3) on H1 ----------
     static Strategy.Result supertrend(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars b = Strategy.fetch(si, tf, 300);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;
         r.price = b.c[n - 1];
@@ -163,7 +177,7 @@ class Formulas {
 
     // ---------- 4. Donchian 20 breakout on H1 ----------
     static Strategy.Result donchian(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars b = Strategy.fetch(si, tf, 300);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;
         r.price = b.c[n - 1];
@@ -182,7 +196,7 @@ class Formulas {
 
     // ---------- 5. MA 20 / MA 50 cross on H1 (SL beyond the last swing, TP = 2 x SL) ----------
     static Strategy.Result maCross(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars b = Strategy.fetch(si, tf, 300);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;               // the crossing candle must be CLOSED
         r.price = b.c[n - 1];

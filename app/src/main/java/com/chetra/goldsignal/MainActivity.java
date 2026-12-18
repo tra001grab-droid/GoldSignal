@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private TextView tVol, tCal;
     private final Button[] fBtns = new Button[6];
     private TextView tForm;
+    private Button bTf;
     private final Button[] watchBtns = new Button[Syms.names().length];
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
@@ -280,6 +281,22 @@ public class MainActivity extends Activity {
             fl.setMargins(dp(2), dp(3), dp(2), dp(3));
             fr.addView(fb, fl);
         }
+        bTf = button("", Color.parseColor("#2A2A2A"), GOLD);
+        bTf.setTextSize(14);
+        bTf.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            String cur = sp.getString("ftf", "1h");
+            String nx = "1h".equals(cur) ? "15m" : "15m".equals(cur) ? "5m" : "1h";
+            SharedPreferences.Editor ed = sp.edit().putString("ftf", nx);
+            for (String fs : Syms.names())
+                for (String fid : Formulas.IDS) ed.putLong("fmMs_" + fs + "_" + fid, 0).putLong("fexp_" + fs + "_" + fid, 0);
+            ed.apply();
+            Formulas.tf = nx;
+            render();
+        });
+        LinearLayout.LayoutParams ltf = new LinearLayout.LayoutParams(-1, dp(48));
+        ltf.topMargin = dp(6);
+        root.addView(bTf, ltf);
         tForm = text("", 12, MUTED, false);
         tForm.setLineSpacing(0, 1.3f);
         tForm.setPadding(0, dp(4), 0, 0);
@@ -603,6 +620,8 @@ public class MainActivity extends Activity {
             fBtns[i].setTextColor(on ? GOLD : MUTED);
             fBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
+        String ftf = p.getString("ftf", "1h");
+        bTf.setText("Timeframe រូបមន្ត 2–5: " + Formulas.label(ftf) + " · ចុចដើម្បីប្តូរ (H1 → M15 → M5)");
         StringBuilder fsb = new StringBuilder();
         for (String fsym : Formulas.SYMS) {
             if (!Syms.watched(p, fsym)) continue;

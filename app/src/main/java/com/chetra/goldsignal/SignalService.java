@@ -228,6 +228,7 @@ public class SignalService extends Service {
     /** Formulas 1-4 on XAUUSD / EURUSD, each checked about once a minute. */
     static void scanFormulas(Context c) {
         SharedPreferences p = prefs(c);
+        Formulas.tf = p.getString("ftf", "1h");
         long nowMs = System.currentTimeMillis();
         int done = 0;
         for (String sym : Formulas.SYMS) {
@@ -421,7 +422,8 @@ public class SignalService extends Service {
         String text = String.format(Locale.US,
                 "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
                 Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
-        String fname = r.formula == null ? "V3 M5 (" + r.kind + ")" : "រូបមន្ត " + Formulas.NAMES[Formulas.index(r.formula)];
+        String fname = r.formula == null ? "V3 M5 (" + r.kind + ")"
+                : "រូបមន្ត " + Formulas.NAMES[Formulas.index(r.formula)].replace("H1", Formulas.label(Formulas.tf));
         Notification n = b.setContentTitle(side + " " + r.sym + " · " + fname + " · ចុចដើម្បីបើក MT5")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
