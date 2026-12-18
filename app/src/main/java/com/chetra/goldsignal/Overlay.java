@@ -359,10 +359,13 @@ public class Overlay {
         tSignal.setText(sigText);
         tSignal.setTextColor(col);
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL -%s · TP +%s",
-                    Strategy.dist(sym, prefs.getFloat("sld", 0)), Strategy.dist(sym, prefs.getFloat("tpd", 0))));
+            String lv = Strategy.levels(prefs, prefs.getString("rsym", sym), sig);
+            String d = String.format(Locale.US, "SL -%s · TP +%s",
+                    Strategy.dist(sym, prefs.getFloat("sld", 0)), Strategy.dist(sym, prefs.getFloat("tpd", 0)));
+            tLevels.setText(lv != null ? lv + "\n(" + d + ")" : d);
         } else {
-            tLevels.setText(open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
+            String bl = prefs.getString("blocked", "");
+            tLevels.setText(!bl.isEmpty() ? bl : open ? "គ្មានសញ្ញាលើទៀនដែលទើបបិទ" : "ទីផ្សារមាសបិទ");
         }
         String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
                 tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),

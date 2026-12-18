@@ -149,6 +149,18 @@ public class SignalService extends Service {
             boolean fast = false; // V3 only
             String sym = p.getString("sym", "XAUUSD");
             Strategy.Result r = Strategy.evaluate(sym, !fast);
+            // block an opposite signal within 30 min of the last one
+            String blocked = "";
+            long nowMs = System.currentTimeMillis();
+            int lastSide = p.getInt("lastSide_" + sym, 0);
+            long lastMs = p.getLong("lastSigMs_" + sym, 0);
+            if (r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
+                long mins = (nowMs - lastMs) / 60_000L;
+                blocked = String.format(Locale.US, "បិទសញ្ញា %s ព្រោះ %s ទើបចេញ %d នាទីមុន (ទីផ្សាររេ)",
+                        r.signal > 0 ? "BUY" : "SELL", lastSide > 0 ? "BUY" : "SELL", mins);
+                r.signal = 0;
+            }
+            p.edit().putString("blocked", blocked).apply();
             p.edit()
                     .putString("checked", now)
                     .putString("rsym", sym)
@@ -170,7 +182,9 @@ public class SignalService extends Service {
 
             long last = p.getLong("lastBar", 0);
             if (r.signal != 0 && r.marketOpen && r.barTime != last) {
-                p.edit().putLong("lastBar", r.barTime).apply();
+                p.edit().putLong("lastBar", r.barTime)
+                        .putInt("lastSide_" + sym, r.signal)
+                        .putLong("lastSigMs_" + sym, nowMs).apply();
                 String side = r.signal > 0 ? "BUY" : "SELL";
                 String line = String.format(Locale.US,
                         "%s  %s %s (%s)  SL -%s  TP +%s",

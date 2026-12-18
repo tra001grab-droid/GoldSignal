@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
-    private TextView tVol;
+    private TextView tVol, tCal;
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
@@ -140,6 +140,50 @@ public class MainActivity extends Activity {
         llm.topMargin = dp(8);
         root.addView(bLotMode, llm);
         inRow.addView(field("Leverage 1:", "lev", 100f), new LinearLayout.LayoutParams(0, -2, 1));
+
+        // ---- calibrate MT5 price so SL/TP can be shown as real prices ----
+        TextView cTitle = text("កែតម្រូវតម្លៃតាម MT5 (ដើម្បីបង្ហាញ SL/TP ជាតម្លៃ)", 15, Color.WHITE, true);
+        cTitle.setPadding(0, dp(18), 0, dp(2));
+        root.addView(cTitle);
+        tCal = text("", 12, MUTED, false);
+        root.addView(tCal);
+        LinearLayout cRow = new LinearLayout(this);
+        cRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(cRow);
+        EditText eCal = new EditText(this);
+        eCal.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        eCal.setTextColor(Color.WHITE);
+        eCal.setTextSize(18);
+        eCal.setSingleLine(true);
+        eCal.setHint("តម្លៃ SELL ក្នុង MT5");
+        eCal.setHintTextColor(Color.parseColor("#666666"));
+        cRow.addView(eCal, new LinearLayout.LayoutParams(0, -2, 1));
+        Button bCal = button("កែតម្រូវ", GOLD, Color.BLACK);
+        bCal.setTextSize(14);
+        bCal.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            String sym = sp.getString("sym", "XAUUSD");
+            try {
+                double mt5 = Double.parseDouble(eCal.getText().toString().trim());
+                double src = sp.getFloat("price", 0);
+                if (src <= 0 || !sp.getString("rsym", "").equals(sym)) {
+                    Toast.makeText(this, "ចុច \"ពិនិត្យឥឡូវ\" សិន រួចសាកម្តងទៀត", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                double off = mt5 - src;
+                if (Math.abs(off) > src * 0.03) {
+                    Toast.makeText(this, "តម្លៃខុសគ្នាច្រើនពេក · ពិនិត្យថាវាយត្រូវនិមិត្តសញ្ញា " + sym, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                sp.edit().putFloat("off_" + sym, (float) off).apply();
+                eCal.setText("");
+                Toast.makeText(this, "រួចរាល់ · " + sym, Toast.LENGTH_SHORT).show();
+                render();
+            } catch (Exception e) {
+                Toast.makeText(this, "វាយតម្លៃ SELL ដែលឃើញក្នុង MT5", Toast.LENGTH_LONG).show();
+            }
+        });
+        cRow.addView(bCal, new LinearLayout.LayoutParams(dp(110), dp(48)));
 
         tPrice = text("", 22, Color.WHITE, true);
         tPrice.setPadding(0, dp(16), 0, 0);
@@ -429,12 +473,20 @@ public class MainActivity extends Activity {
             tSignal.setTextColor(Color.WHITE);
         }
         if (sig != 0) {
-            tLevels.setText(String.format(Locale.US, "SL ចម្ងាយ %s · TP ចម្ងាយ %s\nវាស់ពីតម្លៃចូលក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
+            String lv = Strategy.levels(p, rs, sig);
+            tLevels.setText((lv != null ? lv + "\n" : "") + String.format(Locale.US,
+                    "SL ចម្ងាយ %s · TP ចម្ងាយ %s\nវាស់ពីតម្លៃចូលពិតក្នុង MT5 · ខាតបើប៉ះ SL ≈ $%.2f នៅ 0.01 lot",
                     Strategy.dist(rs, p.getFloat("sld", 0)), Strategy.dist(rs, p.getFloat("tpd", 0)),
                     Strategy.money001(rs, p.getFloat("sld", 0))));
         } else {
-            tLevels.setText("គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
+            String bl = p.getString("blocked", "");
+            tLevels.setText(!bl.isEmpty() ? bl : "គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
         }
+        String csym = p.getString("sym", "XAUUSD");
+        tCal.setText(p.contains("off_" + csym)
+                ? String.format(Locale.US, "%s: កែតម្រូវរួច (ខុសគ្នា %s) · កែម្តងទៀតរៀងរាល់ថ្ងៃ", csym,
+                    Strategy.fmtPrice(csym, p.getFloat("off_" + csym, 0)))
+                : csym + ": មិនទាន់កែតម្រូវ · វាយតម្លៃ SELL ក្នុង MT5 រួចចុច «កែតម្រូវ»");
 
         tPrice.setText(String.format(Locale.US, "%s ≈ %s (អាចខុសពីតម្លៃ MT5)",
                 Strategy.pairFor(rs), Strategy.fmtPrice(rs, price)));

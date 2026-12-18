@@ -166,11 +166,9 @@ public class Strategy {
         double[] tf = ema(m15.c, T_FAST), ts = ema(m15.c, T_SLOW), ad = adx(m15, ADX_P);
         int j = m15.n - 2;
 
-        int trend;
-        if (ad[j] < MIN_ADX) trend = 0;
-        else if (tf[j] > ts[j]) trend = 1;
-        else if (tf[j] < ts[j]) trend = -1;
-        else trend = 0;
+        // trend must agree on the last 2 closed M15 bars (no flip-flopping)
+        int t1 = trendAt(tf, ts, ad, j), t0 = trendAt(tf, ts, ad, j - 1);
+        int trend = t1 == t0 ? t1 : 0;
 
         boolean bullCross = f[i2] <= s[i2] && f[i1] > s[i1];
         boolean bearCross = f[i2] >= s[i2] && f[i1] < s[i1];
@@ -214,6 +212,24 @@ public class Strategy {
 
     /** Binance pair used as the price source for each MT5 symbol. */
     static String pairFor(String sym) { return isFx(sym) ? "EURUSDT" : "PAXGUSDT"; }
+
+    static int trendAt(double[] tf, double[] ts, double[] ad, int j) {
+        if (ad[j] < MIN_ADX) return 0;
+        if (tf[j] > ts[j]) return 1;
+        if (tf[j] < ts[j]) return -1;
+        return 0;
+    }
+
+    /** "SL 3667.80 · TP 3677.90" in MT5 prices, using the user's calibrated offset; null if not calibrated. */
+    static String levels(android.content.SharedPreferences p, String sym, int sig) {
+        String k = "off_" + sym;
+        if (sig == 0 || !p.contains(k)) return null;
+        double e = p.getFloat("price", 0) + p.getFloat(k, 0);
+        double sl = p.getFloat("sld", 0), tp = p.getFloat("tpd", 0);
+        return "ចូល≈" + fmtPrice(sym, e)
+                + "\nSL " + fmtPrice(sym, sig > 0 ? e - sl : e + sl)
+                + " · TP " + fmtPrice(sym, sig > 0 ? e + tp : e - tp);
+    }
 
     static String fmtPrice(String sym, double v) {
         return String.format(java.util.Locale.US, isFx(sym) ? "%.5f" : "%.2f", v);
