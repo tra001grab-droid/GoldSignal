@@ -397,7 +397,9 @@ public class Overlay {
         }
         String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
                 tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
-                "V3", checked);
+                prefs.getString("showKind", "V3"), checked);
+        String fl = SignalService.formulaLine(prefs, prefs.getString("rsym", sym));
+        if (!fl.isEmpty()) info += "\nរូបមន្ត: " + fl;
         if (Syms.get(prefs.getString("rsym", sym)).delayed) info += "\n⚠ តម្លៃ " + prefs.getString("rsym", sym) + " យឺត ~10 នាទី";
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);

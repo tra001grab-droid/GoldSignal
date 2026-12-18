@@ -51,6 +51,7 @@ public class SignalService extends Service {
         public void run() {
             check(SignalService.this);
             scanAll(SignalService.this);
+            scanFormulas(SignalService.this);
             handler.postDelayed(this,
                     Syms.get(prefs(SignalService.this).getString("sym", "XAUUSD")).yahoo ? 20_000 : INTERVAL_MS);
         }
@@ -160,6 +161,25 @@ public class SignalService extends Service {
         try {
             Strategy.Result r = Strategy.evaluate(sym, true);
             String blocked = process(c, r);
+            if (r.signal != 0 && Formulas.supports(sym) && !p.getBoolean("f_v3", true)) r.signal = 0;
+            String showKind = "V3";
+            if (r.signal == 0 && Formulas.supports(sym)) {
+                long nowF = System.currentTimeMillis();
+                for (int fi = 0; fi < Formulas.IDS.length; fi++) {
+                    String k = sym + "_" + Formulas.IDS[fi];
+                    if (!Formulas.on(p, Formulas.IDS[fi])) continue;
+                    int fs = p.getInt("fsig_" + k, 0);
+                    if (fs != 0 && p.getLong("fexp_" + k, 0) > nowF) {
+                        r.signal = fs;
+                        r.slDist = p.getFloat("fsld_" + k, 0);
+                        r.tpDist = p.getFloat("ftpd_" + k, 0);
+                        showKind = Formulas.NAMES[fi];
+                        blocked = "";
+                        break;
+                    }
+                }
+            }
+            p.edit().putString("showKind", showKind).apply();
             p.edit()
                     .putString("blocked", blocked)
                     .putString("checked", now)
@@ -194,6 +214,55 @@ public class SignalService extends Service {
         return t + " " + (r.signal > 0 ? "BUY" : r.signal < 0 ? "SELL" : "—");
     }
 
+    /** Formulas 1-4 on XAUUSD / EURUSD, each checked about once a minute. */
+    static void scanFormulas(Context c) {
+        SharedPreferences p = prefs(c);
+        long nowMs = System.currentTimeMillis();
+        int done = 0;
+        for (String sym : Formulas.SYMS) {
+            if (!Syms.watched(p, sym) && !sym.equals(p.getString("sym", ""))) continue;
+            for (String id : Formulas.IDS) {
+                if (done >= 4) return;
+                if (!Formulas.on(p, id)) continue;
+                String k = sym + "_" + id;
+                if (nowMs - p.getLong("fmMs_" + k, 0) < 60_000) continue;
+                p.edit().putLong("fmMs_" + k, nowMs).apply();
+                done++;
+                try {
+                    Strategy.Result r = Formulas.evaluate(sym, id);
+                    int sig = r.signal;
+                    process(c, r);
+                    long close = r.barTime + Formulas.life(id);
+                    p.edit().putInt("fsig_" + k, sig)
+                            .putFloat("fsld_" + k, (float) r.slDist)
+                            .putFloat("ftpd_" + k, (float) r.tpDist)
+                            .putLong("fexp_" + k, close + Formulas.life(id))
+                            .putString("fscan_" + k, scanText(r))
+                            .apply();
+                } catch (Exception e) {
+                    p.edit().putString("fscan_" + k,
+                            new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + " ✗").apply();
+                }
+            }
+        }
+    }
+
+    /** "1 London BUY · 2 Trend — ..." for the shown symbol, or "" if formulas don't apply. */
+    static String formulaLine(SharedPreferences p, String sym) {
+        if (!Formulas.supports(sym)) return "";
+        long now = System.currentTimeMillis();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Formulas.IDS.length; i++) {
+            String id = Formulas.IDS[i];
+            if (!Formulas.on(p, id)) continue;
+            String k = sym + "_" + id;
+            int sg = p.getLong("fexp_" + k, 0) > now ? p.getInt("fsig_" + k, 0) : 0;
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(i + 1).append(" ").append(sg > 0 ? "BUY" : sg < 0 ? "SELL" : "—");
+        }
+        return sb.toString();
+    }
+
     /** Watch every enabled symbol in the background (each one about once a minute). */
     static void scanAll(Context c) {
         SharedPreferences p = prefs(c);
@@ -225,25 +294,29 @@ public class SignalService extends Service {
             p.edit().putFloat("px_AUDUSD", (float) r.price).apply();
         }
         String sym = r.sym;
+        String key = r.formula == null ? sym : sym + "_" + r.formula;
         long nowMs = System.currentTimeMillis();
         String blocked = "";
         int lastSide = p.getInt("lastSide_" + sym, 0);
         long lastMs = p.getLong("lastSigMs_" + sym, 0);
-        if (r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
+        // V3 can be switched off for XAUUSD / EURUSD
+        if (r.formula == null && Formulas.supports(sym) && !p.getBoolean("f_v3", true)) return blocked;
+        if (r.formula == null && r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
             long mins = (nowMs - lastMs) / 60_000L;
             blocked = String.format(Locale.US, "បិទសញ្ញា %s ព្រោះ %s ទើបចេញ %d នាទីមុន (ទីផ្សាររេ)",
                     r.signal > 0 ? "BUY" : "SELL", lastSide > 0 ? "BUY" : "SELL", mins);
             r.signal = 0;
         }
-        if (r.signal != 0 && r.marketOpen && r.barTime != p.getLong("lastBar_" + sym, 0)) {
-            p.edit().putLong("lastBar_" + sym, r.barTime)
-                    .putInt("lastSide_" + sym, r.signal)
-                    .putLong("lastSigMs_" + sym, nowMs).apply();
+        if (r.signal != 0 && r.marketOpen && r.barTime != p.getLong("lastBar_" + key, 0)) {
+            SharedPreferences.Editor ed0 = p.edit().putLong("lastBar_" + key, r.barTime);
+            if (r.formula == null) ed0.putInt("lastSide_" + sym, r.signal);
+            ed0.apply();
+            if (r.formula == null) p.edit().putLong("lastSigMs_" + sym, nowMs).apply();
             String side = r.signal > 0 ? "BUY" : "SELL";
             String line = String.format(Locale.US,
                     "%s  %s %s (%s)  SL -%s  TP +%s",
                     new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
-                    sym, side, r.kind,
+                    sym, side, r.formula == null ? "V3 " + r.kind : "រូបមន្ត " + Formulas.SHORT[Formulas.index(r.formula)],
                     Strategy.dist(sym, r.slDist), Strategy.dist(sym, r.tpDist));
             String hist = p.getString("history", "");
             String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
@@ -329,14 +402,16 @@ public class SignalService extends Service {
                 ? new Notification.Builder(c, CH_SIGNAL)
                 : new Notification.Builder(c);
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        int nid = 1000 + java.util.Arrays.asList(Syms.names()).indexOf(r.sym);
+        int nid = 1000 + 10 * java.util.Arrays.asList(Syms.names()).indexOf(r.sym)
+                + (r.formula == null ? 0 : 1 + Formulas.index(r.formula));
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", r.sym)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent open = PendingIntent.getActivity(c, nid, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);
         String text = String.format(Locale.US,
                 "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
                 Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
-        Notification n = b.setContentTitle(side + " " + r.sym + " · M5 (" + r.kind + ") · ចុចដើម្បីបើក MT5")
+        String fname = r.formula == null ? "V3 M5 (" + r.kind + ")" : "រូបមន្ត " + Formulas.NAMES[Formulas.index(r.formula)];
+        Notification n = b.setContentTitle(side + " " + r.sym + " · " + fname + " · ចុចដើម្បីបើក MT5")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher)

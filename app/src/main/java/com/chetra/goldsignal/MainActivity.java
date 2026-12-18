@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
+    private final Button[] fBtns = new Button[5];
+    private TextView tForm;
     private final Button[] watchBtns = new Button[Syms.names().length];
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
@@ -241,6 +243,39 @@ public class MainActivity extends Activity {
             wl.setMargins(dp(2), dp(3), dp(2), dp(3));
             wr.addView(wb, wl);
         }
+
+        // ---- formulas for XAUUSD & EURUSD ----
+        TextView fTitle = text("រូបមន្តសម្រាប់ XAUUSD & EURUSD (ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
+        fTitle.setPadding(0, dp(14), 0, dp(4));
+        root.addView(fTitle);
+        String[] fids = {"v3", "f1", "f2", "f3", "f4"};
+        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian"};
+        LinearLayout fr = null;
+        for (int i = 0; i < fids.length; i++) {
+            if (i % 3 == 0) {
+                fr = new LinearLayout(this);
+                root.addView(fr);
+            }
+            final String id = fids[i];
+            final String lb = flab[i];
+            Button fb = button(lb, Color.parseColor("#1F1F1F"), MUTED);
+            fb.setTextSize(12);
+            fb.setOnClickListener(v -> {
+                SharedPreferences sp = SignalService.prefs(this);
+                sp.edit().putBoolean("f_" + id, !sp.getBoolean("f_" + id, true)).apply();
+                render();
+            });
+            fBtns[i] = fb;
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, dp(46), 1);
+            fl.setMargins(dp(2), dp(3), dp(2), dp(3));
+            fr.addView(fb, fl);
+        }
+        tForm = text("", 12, MUTED, false);
+        tForm.setLineSpacing(0, 1.3f);
+        tForm.setPadding(0, dp(4), 0, 0);
+        root.addView(tForm);
+        root.addView(text("1 London: ម៉ោងបំបែក 14:00–18:00 · 2 Trend: H4 និន្នាការ + H1 ត្រលប់ EMA20 · "
+                + "3 Supertrend H1 · 4 Donchian 20 H1 · TP 1:1.5–1:2", 11, MUTED, false));
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -523,6 +558,25 @@ public class MainActivity extends Activity {
             watchBtns[i].setTextColor(on ? (sc.endsWith("BUY") ? GREEN : sc.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
+        String[] fids = {"v3", "f1", "f2", "f3", "f4"};
+        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian"};
+        for (int i = 0; i < fids.length; i++) {
+            boolean on = p.getBoolean("f_" + fids[i], true);
+            fBtns[i].setText((on ? "✓ " : "") + flab[i]);
+            fBtns[i].setTextColor(on ? GOLD : MUTED);
+            fBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
+        }
+        StringBuilder fsb = new StringBuilder();
+        for (String fsym : Formulas.SYMS) {
+            fsb.append(fsym).append(": ");
+            for (int i = 0; i < Formulas.IDS.length; i++) {
+                if (!Formulas.on(p, Formulas.IDS[i])) continue;
+                String sc = p.getString("fscan_" + fsym + "_" + Formulas.IDS[i], "…");
+                fsb.append(i + 1).append(" ").append(sc).append("   ");
+            }
+            fsb.append("\n");
+        }
+        tForm.setText(fsb.toString().trim());
         String csym = p.getString("sym", "XAUUSD");
         tCal.setText(p.contains("off_" + csym)
                 ? String.format(Locale.US, "%s: កែតម្រូវរួច (ខុសគ្នា %s) · កែម្តងទៀតរៀងរាល់ថ្ងៃ", csym,

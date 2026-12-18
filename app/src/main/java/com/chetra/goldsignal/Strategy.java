@@ -42,6 +42,7 @@ public class Strategy {
         double sl, tp, slDist, tpDist;
         boolean marketOpen;
         String sym = "XAUUSD";
+        String formula;        // null = V3, else f1..f4
     }
 
     // ---------------- data ----------------
@@ -50,14 +51,14 @@ public class Strategy {
     /** Candles for a symbol from Binance or Yahoo. M15 is cached for 60 s. */
     static Bars fetch(Syms.Info s, String interval, int limit) throws Exception {
         String key = s.ticker + interval;
-        if ("15m".equals(interval)) {
+        if (!"5m".equals(interval)) {
             synchronized (cache) {
                 Object[] c = cache.get(key);
                 if (c != null && System.currentTimeMillis() - (Long) c[1] < 60_000) return (Bars) c[0];
             }
         }
         Bars b = s.yahoo ? fetchYahoo(s.ticker, interval, limit) : fetch(s.ticker, interval, limit);
-        if ("15m".equals(interval)) {
+        if (!"5m".equals(interval)) {
             synchronized (cache) { cache.put(key, new Object[]{b, System.currentTimeMillis()}); }
         }
         return b;
