@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,3 +28,16 @@ jobs:
         with:
           name: GoldSignal-v${{ env.VER }}
           path: app/build/outputs/apk/debug/*.apk
+      - name: Save APK to the "builds" branch
+        run: |
+          mkdir /tmp/out && cp app/build/outputs/apk/debug/*.apk /tmp/out/
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git fetch origin builds || true
+          git checkout --orphan tmp-builds
+          git rm -rfq . && git clean -fdq
+          git checkout origin/builds -- . 2>/dev/null || true
+          cp /tmp/out/*.apk .
+          git add *.apk
+          git commit -qm "APK v${{ env.VER }}"
+          git push -f origin HEAD:builds
