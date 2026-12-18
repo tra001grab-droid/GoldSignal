@@ -57,7 +57,10 @@ public class Strategy {
                 if (c != null && System.currentTimeMillis() - (Long) c[1] < 60_000) return (Bars) c[0];
             }
         }
-        Bars b = s.yahoo ? fetchYahoo(s.ticker, interval, limit) : fetch(s.ticker, interval, limit);
+        Bars b;
+        if (!s.yahoo) b = fetch(s.ticker, interval, limit);
+        else if ("4h".equals(interval)) b = to4h(fetchYahoo(s.ticker, "1h", 100000, "200d"), limit);
+        else b = fetchYahoo(s.ticker, interval, limit, null);
         if (!"5m".equals(interval)) {
             synchronized (cache) { cache.put(key, new Object[]{b, System.currentTimeMillis()}); }
         }
@@ -81,8 +84,41 @@ public class Strategy {
     }
 
     /** Yahoo Finance chart API; the last element is the bar still forming. */
-    static Bars fetchYahoo(String ticker, String interval, int limit) throws Exception {
-        String range = "5m".equals(interval) ? "5d" : "15d";
+    /** Yahoo has no 4h candles: join 1h candles into 00/04/08/12/16/20 UTC blocks. */
+    static Bars to4h(Bars h, int limit) {
+        int n = h.n;
+        long[] t = new long[n];
+        double[] o = new double[n], hi = new double[n], lo = new double[n], c = new double[n];
+        int k = -1;
+        long cur = Long.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            long blk = h.t[i] / 14_400_000L * 14_400_000L;
+            if (blk != cur) {
+                cur = blk;
+                k++;
+                t[k] = blk;
+                o[k] = h.o[i];
+                hi[k] = h.h[i];
+                lo[k] = h.l[i];
+            } else {
+                hi[k] = Math.max(hi[k], h.h[i]);
+                lo[k] = Math.min(lo[k], h.l[i]);
+            }
+            c[k] = h.c[i];
+        }
+        int cnt = k + 1, from = Math.max(0, cnt - limit);
+        Bars b = new Bars();
+        b.n = cnt - from;
+        b.t = java.util.Arrays.copyOfRange(t, from, cnt);
+        b.o = java.util.Arrays.copyOfRange(o, from, cnt);
+        b.h = java.util.Arrays.copyOfRange(hi, from, cnt);
+        b.l = java.util.Arrays.copyOfRange(lo, from, cnt);
+        b.c = java.util.Arrays.copyOfRange(c, from, cnt);
+        return b;
+    }
+
+    static Bars fetchYahoo(String ticker, String interval, int limit, String range) throws Exception {
+        if (range == null) range = "5m".equals(interval) ? "5d" : "15m".equals(interval) ? "15d" : "60d";
         String js = get("https://query1.finance.yahoo.com/v8/finance/chart/"
                 + java.net.URLEncoder.encode(ticker, "UTF-8") + "?interval=" + interval + "&range=" + range);
         JSONObject res = new JSONObject(js).getJSONObject("chart").getJSONArray("result").getJSONObject(0);

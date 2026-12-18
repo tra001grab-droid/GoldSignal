@@ -15,9 +15,21 @@ class Formulas {
     static final String[] IDS = {"f1", "f2", "f3", "f4"};
     static final String[] NAMES = {"1 London Breakout", "2 Trend H1", "3 Supertrend H1", "4 Donchian H1"};
     static final String[] SHORT = {"London", "Trend", "Supertrend", "Donchian"};
-    static final String[] SYMS = {"XAUUSD", "EURUSD"};
+    static final String[] SYMS = Syms.names();
 
-    static boolean supports(String sym) { return "XAUUSD".equals(sym) || "EURUSD".equals(sym); }
+    static boolean supports(String sym) { return Syms.ALL.containsKey(sym); }
+
+    /** How often to re-check a formula. London only matters 07:00-11:15 UTC. */
+    static boolean due(String id, long lastMs, long now) {
+        if ("f1".equals(id)) {
+            java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+            c.setTimeInMillis(now);
+            int h = c.get(java.util.Calendar.HOUR_OF_DAY), m = c.get(java.util.Calendar.MINUTE);
+            boolean window = (h >= 7 && h < 11) || (h == 11 && m < 15);
+            return window && now - lastMs >= 60_000;
+        }
+        return now - lastMs >= 5 * 60_000;
+    }
 
     static int index(String id) {
         for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i;

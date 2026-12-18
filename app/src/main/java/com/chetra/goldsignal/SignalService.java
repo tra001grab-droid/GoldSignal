@@ -225,7 +225,7 @@ public class SignalService extends Service {
                 if (done >= 4) return;
                 if (!Formulas.on(p, id)) continue;
                 String k = sym + "_" + id;
-                if (nowMs - p.getLong("fmMs_" + k, 0) < 60_000) continue;
+                if (!Formulas.due(id, p.getLong("fmMs_" + k, 0), nowMs)) continue;
                 p.edit().putLong("fmMs_" + k, nowMs).apply();
                 done++;
                 try {

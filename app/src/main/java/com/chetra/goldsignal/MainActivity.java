@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
         }
 
         // ---- formulas for XAUUSD & EURUSD ----
-        TextView fTitle = text("រូបមន្តសម្រាប់ XAUUSD & EURUSD (ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
+        TextView fTitle = text("រូបមន្ត (គ្រប់និមិត្តសញ្ញា · ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
         fTitle.setPadding(0, dp(14), 0, dp(4));
         root.addView(fTitle);
         String[] fids = {"v3", "f1", "f2", "f3", "f4"};
@@ -568,13 +568,9 @@ public class MainActivity extends Activity {
         }
         StringBuilder fsb = new StringBuilder();
         for (String fsym : Formulas.SYMS) {
-            fsb.append(fsym).append(": ");
-            for (int i = 0; i < Formulas.IDS.length; i++) {
-                if (!Formulas.on(p, Formulas.IDS[i])) continue;
-                String sc = p.getString("fscan_" + fsym + "_" + Formulas.IDS[i], "…");
-                fsb.append(i + 1).append(" ").append(sc).append("   ");
-            }
-            fsb.append("\n");
+            if (!Syms.watched(p, fsym)) continue;
+            String fl = SignalService.formulaLine(p, fsym);
+            if (!fl.isEmpty()) fsb.append(fsym).append(":  ").append(fl).append("\n");
         }
         tForm.setText(fsb.toString().trim());
         String csym = p.getString("sym", "XAUUSD");
