@@ -158,7 +158,7 @@ public class SignalService extends Service {
                 for (int i = 0; i < Math.min(old.length, 19); i++) sb.append("\n").append(old[i]);
                 p.edit().putString("history", sb.toString()).apply();
                 notifySignal(c, side, r);
-                buzz3(c);
+                if (prefs(c).getBoolean("alert_on", true)) alert(c);
             }
             return r;
         } catch (Exception e) {
@@ -170,6 +170,45 @@ public class SignalService extends Service {
     }
 
     /** Vibrate 3 times as an ALARM, so it still buzzes when the phone is on silent / vibrate-off. */
+    /** Vibrate + "beep beep" 3 times on the ALARM channel, in the background. */
+    static void alert(Context c) {
+        new Thread(() -> {
+            buzz3(c);
+            beeps(c);
+        }).start();
+    }
+
+    /** Beep-beep x3 on the alarm stream; raises alarm volume briefly if it is low/muted, then restores it. */
+    static void beeps(Context c) {
+        android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int st = android.media.AudioManager.STREAM_ALARM;
+        int old = -1;
+        android.media.ToneGenerator tg = null;
+        try {
+            int max = am.getStreamMaxVolume(st);
+            int cur = am.getStreamVolume(st);
+            int want = Math.max(1, max * 8 / 10);
+            if (cur < want) {
+                old = cur;
+                am.setStreamVolume(st, want, 0);
+            }
+            tg = new android.media.ToneGenerator(st, 100);
+            for (int i = 0; i < 3; i++) {
+                tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
+                Thread.sleep(260);
+                tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
+                Thread.sleep(540);
+            }
+            Thread.sleep(200);
+        } catch (Exception ignored) {
+        } finally {
+            if (tg != null) tg.release();
+            if (old >= 0) {
+                try { am.setStreamVolume(st, old, 0); } catch (Exception ignored) {}
+            }
+        }
+    }
+
     static void buzz3(Context c) {
         try {
             long[] pat = {0, 450, 250, 450, 250, 450};

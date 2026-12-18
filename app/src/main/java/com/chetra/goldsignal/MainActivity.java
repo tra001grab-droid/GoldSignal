@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage, bMode, bSym;
+    private Button bStart, bOverlay, bUsage, bMode, bSym, bAlert;
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
@@ -192,6 +192,25 @@ public class MainActivity extends Activity {
         lu.topMargin = dp(6);
         root.addView(bUsage, lu);
 
+        LinearLayout aRow = new LinearLayout(this);
+        LinearLayout.LayoutParams lar = new LinearLayout.LayoutParams(-1, dp(52));
+        lar.topMargin = dp(10);
+        root.addView(aRow, lar);
+        bAlert = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bAlert.setTextSize(14);
+        bAlert.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("alert_on", !sp.getBoolean("alert_on", true)).apply();
+            render();
+        });
+        aRow.addView(bAlert, new LinearLayout.LayoutParams(0, -1, 2.2f));
+        Button bTest = button("សាកល្បង", Color.parseColor("#1F1F1F"), MUTED);
+        bTest.setTextSize(14);
+        bTest.setOnClickListener(v -> SignalService.alert(getApplicationContext()));
+        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(0, -1, 1);
+        lt.leftMargin = dp(8);
+        aRow.addView(bTest, lt);
+
         Button bNow = button("ពិនិត្យឥឡូវ", Color.parseColor("#2A2A2A"), Color.WHITE);
         bNow.setOnClickListener(v -> {
             tStatus.setText("កំពុងទាញតម្លៃ...");
@@ -324,6 +343,9 @@ public class MainActivity extends Activity {
         bMode.setText(p.getInt("mode", 0) == 1
                 ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
                 : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
+        boolean al = p.getBoolean("alert_on", true);
+        bAlert.setText(al ? "🔔 សំឡេង + ញ័រ: បើក · ចុចដើម្បីបិទ" : "🔕 សំឡេង + ញ័រ: បិទ · ចុចដើម្បីបើក");
+        bAlert.setTextColor(al ? GREEN : MUTED);
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");
