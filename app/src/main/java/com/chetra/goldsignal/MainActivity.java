@@ -257,8 +257,8 @@ public class MainActivity extends Activity {
                 root.addView(fr);
             }
             final String id = fids[i];
-            final String lb = flab[i];
-            Button fb = button(lb, Color.parseColor("#1F1F1F"), MUTED);
+            final String flb = flab[i];
+            Button fb = button(flb, Color.parseColor("#1F1F1F"), MUTED);
             fb.setTextSize(12);
             fb.setOnClickListener(v -> {
                 SharedPreferences sp = SignalService.prefs(this);
