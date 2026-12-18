@@ -515,9 +515,9 @@ public class MainActivity extends Activity {
         String shown = p.getString("sym", "XAUUSD");
         for (int i = 0; i < wn.length; i++) {
             boolean on = Syms.watched(p, wn[i]) || wn[i].equals(shown);
-            String st = p.getString("scan_" + wn[i], "");
-            watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !st.isEmpty() ? "\n" + st : ""));
-            watchBtns[i].setTextColor(on ? (st.endsWith("BUY") ? GREEN : st.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
+            String sc = p.getString("scan_" + wn[i], "");
+            watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !sc.isEmpty() ? "\n" + sc : ""));
+            watchBtns[i].setTextColor(on ? (sc.endsWith("BUY") ? GREEN : sc.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String csym = p.getString("sym", "XAUUSD");
