@@ -146,7 +146,7 @@ public class SignalService extends Service {
         SharedPreferences p = prefs(c);
         String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         try {
-            boolean fast = p.getInt("mode", 0) == 1;
+            boolean fast = false; // V3 only
             String sym = p.getString("sym", "XAUUSD");
             Strategy.Result r = Strategy.evaluate(sym, !fast);
             p.edit()

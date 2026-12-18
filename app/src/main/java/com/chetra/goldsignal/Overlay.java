@@ -366,7 +366,7 @@ public class Overlay {
         }
         String info = String.format(Locale.US, "M15 %s · ADX %.0f · RSI %.0f\nរបៀប %s · ពិនិត្យ %s",
                 tr, prefs.getFloat("adx", 0), prefs.getFloat("rsi", 0),
-                prefs.getInt("mode", 0) == 1 ? "លឿន" : "V3", checked);
+                "V3", checked);
         if (!err.isEmpty()) info += "\n" + err;
         tInfo.setText(info);
         tInfo.setTextColor(err.isEmpty() ? MUTED : RED);

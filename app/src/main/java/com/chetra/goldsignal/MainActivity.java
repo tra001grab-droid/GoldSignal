@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bLotMode, bStart, bOverlay, bUsage, bMode, bSym, bSound, bVib;
+    private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol;
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
@@ -154,21 +154,6 @@ public class MainActivity extends Activity {
         bStart.setOnClickListener(v -> toggle());
         root.addView(bStart);
 
-        bMode = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
-        bMode.setTextSize(14);
-        bMode.setOnClickListener(v -> {
-            SharedPreferences sp = SignalService.prefs(this);
-            int m = sp.getInt("mode", 0) == 1 ? 0 : 1;
-            sp.edit().putInt("mode", m).apply();
-            render();
-            new Thread(() -> {
-                SignalService.check(getApplicationContext());
-                ui.post(this::render);
-            }).start();
-        });
-        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, dp(52));
-        lm.topMargin = dp(10);
-        root.addView(bMode, lm);
 
         bSym = button("", Color.parseColor("#2A2A2A"), GOLD);
         bSym.setTextSize(14);
@@ -384,9 +369,6 @@ public class MainActivity extends Activity {
                 ? "✓ ផ្ទាំងអណ្តែតបង្ហាញតែលើ MT5"
                 : "អនុញ្ញាតឱ្យផ្ទាំងលាក់ពេលចេញពី MT5");
         bSym.setText("សញ្ញាសម្រាប់: " + p.getString("sym", "XAUUSD") + " · ចុចដើម្បីប្តូរ");
-        bMode.setText(p.getInt("mode", 0) == 1
-                ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
-                : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
         bLotMode.setText(p.getBoolean("fixed_lot", true)
                 ? "Lot: ថេរ 0.01 រហូត · ចុចដើម្បីគណនាតាម %"
                 : "Lot: គណនាតាមប្រថុយ % · ចុចដើម្បីប្រើ 0.01 ថេរ");
