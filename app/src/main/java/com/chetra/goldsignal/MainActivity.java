@@ -37,7 +37,8 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
-    private Button bStart, bOverlay, bUsage, bMode, bSym, bAlert;
+    private Button bStart, bOverlay, bUsage, bMode, bSym, bSound, bVib;
+    private TextView tVol;
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
@@ -196,20 +197,52 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lar = new LinearLayout.LayoutParams(-1, dp(52));
         lar.topMargin = dp(10);
         root.addView(aRow, lar);
-        bAlert = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
-        bAlert.setTextSize(14);
-        bAlert.setOnClickListener(v -> {
+        bSound = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bSound.setTextSize(14);
+        bSound.setOnClickListener(v -> {
             SharedPreferences sp = SignalService.prefs(this);
-            sp.edit().putBoolean("alert_on", !sp.getBoolean("alert_on", true)).apply();
+            sp.edit().putBoolean("sound_on", !sp.getBoolean("sound_on", true)).apply();
             render();
         });
-        aRow.addView(bAlert, new LinearLayout.LayoutParams(0, -1, 2.2f));
+        aRow.addView(bSound, new LinearLayout.LayoutParams(0, -1, 1));
+        bVib = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bVib.setTextSize(14);
+        bVib.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("vib_on", !sp.getBoolean("vib_on", true)).apply();
+            render();
+        });
+        LinearLayout.LayoutParams lvb = new LinearLayout.LayoutParams(0, -1, 1);
+        lvb.leftMargin = dp(8);
+        aRow.addView(bVib, lvb);
+
+        // volume slider + test
+        LinearLayout vRow = new LinearLayout(this);
+        vRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lvr = new LinearLayout.LayoutParams(-1, dp(52));
+        lvr.topMargin = dp(6);
+        root.addView(vRow, lvr);
+        tVol = text("", 14, Color.WHITE, false);
+        vRow.addView(tVol, new LinearLayout.LayoutParams(dp(96), -2));
+        android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        sb.setMax(100);
+        sb.setProgress(SignalService.prefs(this).getInt("vol", 80));
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) {
+                if (!u) return;
+                SignalService.prefs(MainActivity.this).edit().putInt("vol", Math.max(5, v)).apply();
+                tVol.setText("កម្រិតសំឡេង " + Math.max(5, v) + "%");
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            public void onStopTrackingTouch(android.widget.SeekBar s) {
+                SignalService.alert(getApplicationContext());
+            }
+        });
+        vRow.addView(sb, new LinearLayout.LayoutParams(0, -2, 1));
         Button bTest = button("សាកល្បង", Color.parseColor("#1F1F1F"), MUTED);
-        bTest.setTextSize(14);
+        bTest.setTextSize(13);
         bTest.setOnClickListener(v -> SignalService.alert(getApplicationContext()));
-        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(0, -1, 1);
-        lt.leftMargin = dp(8);
-        aRow.addView(bTest, lt);
+        vRow.addView(bTest, new LinearLayout.LayoutParams(dp(92), -1));
 
         Button bNow = button("ពិនិត្យឥឡូវ", Color.parseColor("#2A2A2A"), Color.WHITE);
         bNow.setOnClickListener(v -> {
@@ -343,9 +376,12 @@ public class MainActivity extends Activity {
         bMode.setText(p.getInt("mode", 0) == 1
                 ? "របៀប: លឿន (គ្មានតម្រង M15) · ចុចដើម្បីប្តូរ"
                 : "របៀប: តឹងរ៉ឹង V3 (មានតម្រង M15) · ចុចដើម្បីប្តូរ");
-        boolean al = p.getBoolean("alert_on", true);
-        bAlert.setText(al ? "🔔 សំឡេង + ញ័រ: បើក · ចុចដើម្បីបិទ" : "🔕 សំឡេង + ញ័រ: បិទ · ចុចដើម្បីបើក");
-        bAlert.setTextColor(al ? GREEN : MUTED);
+        boolean so = p.getBoolean("sound_on", true), vi = p.getBoolean("vib_on", true);
+        bSound.setText(so ? "🔔 សំឡេង: បើក" : "🔕 សំឡេង: បិទ");
+        bSound.setTextColor(so ? GREEN : MUTED);
+        bVib.setText(vi ? "📳 ញ័រ: បើក" : "📴 ញ័រ: បិទ");
+        bVib.setTextColor(vi ? GREEN : MUTED);
+        tVol.setText("កម្រិតសំឡេង " + p.getInt("vol", 80) + "%");
         bStart.setText(running ? "បិទការតាមដាន" : "ចាប់ផ្តើមតាមដាន (ជូនដំណឹង)");
 
         String err = p.getString("error", "");

@@ -158,7 +158,7 @@ public class SignalService extends Service {
                 for (int i = 0; i < Math.min(old.length, 19); i++) sb.append("\n").append(old[i]);
                 p.edit().putString("history", sb.toString()).apply();
                 notifySignal(c, side, r);
-                if (prefs(c).getBoolean("alert_on", true)) alert(c);
+                alert(c);
             }
             return r;
         } catch (Exception e) {
@@ -172,14 +172,17 @@ public class SignalService extends Service {
     /** Vibrate 3 times as an ALARM, so it still buzzes when the phone is on silent / vibrate-off. */
     /** Vibrate + "beep beep" 3 times on the ALARM channel, in the background. */
     static void alert(Context c) {
+        SharedPreferences p = prefs(c);
+        boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);
+        int vol = p.getInt("vol", 80);
         new Thread(() -> {
-            buzz3(c);
-            beeps(c);
+            if (vib) buzz3(c);
+            if (snd && vol > 0) beeps(c, vol);
         }).start();
     }
 
     /** Beep-beep x3 on the alarm stream; raises alarm volume briefly if it is low/muted, then restores it. */
-    static void beeps(Context c) {
+    static void beeps(Context c, int volPct) {
         android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int st = android.media.AudioManager.STREAM_ALARM;
         int old = -1;
@@ -187,18 +190,16 @@ public class SignalService extends Service {
         try {
             int max = am.getStreamMaxVolume(st);
             int cur = am.getStreamVolume(st);
-            int want = Math.max(1, max * 8 / 10);
-            if (cur < want) {
+            int want = Math.max(1, Math.round(max * volPct / 100f));
+            if (cur != want) {
                 old = cur;
                 am.setStreamVolume(st, want, 0);
             }
             tg = new android.media.ToneGenerator(st, 100);
-            for (int i = 0; i < 3; i++) {
-                tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
-                Thread.sleep(260);
-                tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
-                Thread.sleep(540);
-            }
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
+            Thread.sleep(260);
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 160);
+            Thread.sleep(300);
             Thread.sleep(200);
         } catch (Exception ignored) {
         } finally {
