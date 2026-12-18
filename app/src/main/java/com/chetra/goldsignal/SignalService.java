@@ -50,6 +50,7 @@ public class SignalService extends Service {
         @Override
         public void run() {
             check(SignalService.this);
+            scanAll(SignalService.this);
             handler.postDelayed(this,
                     Syms.get(prefs(SignalService.this).getString("sym", "XAUUSD")).yahoo ? 20_000 : INTERVAL_MS);
         }
@@ -111,7 +112,7 @@ public class SignalService extends Service {
 
     /** Switch the watched symbol and check it right away. */
     static void setSym(Context c, String s) {
-        prefs(c).edit().putString("sym", s).putLong("lastBar", 0).putString("checked", "").apply();
+        prefs(c).edit().putString("sym", s).putString("checked", "").apply();
         new Thread(() -> check(c)).start();
     }
 
@@ -152,23 +153,12 @@ public class SignalService extends Service {
     static Strategy.Result check(Context c) {
         SharedPreferences p = prefs(c);
         String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        String sym = p.getString("sym", "XAUUSD");
         try {
-            boolean fast = false; // V3 only
-            String sym = p.getString("sym", "XAUUSD");
-            Strategy.Result r = Strategy.evaluate(sym, !fast);
-            // block an opposite signal within 30 min of the last one
-            String blocked = "";
-            long nowMs = System.currentTimeMillis();
-            int lastSide = p.getInt("lastSide_" + sym, 0);
-            long lastMs = p.getLong("lastSigMs_" + sym, 0);
-            if (r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
-                long mins = (nowMs - lastMs) / 60_000L;
-                blocked = String.format(Locale.US, "បិទសញ្ញា %s ព្រោះ %s ទើបចេញ %d នាទីមុន (ទីផ្សាររេ)",
-                        r.signal > 0 ? "BUY" : "SELL", lastSide > 0 ? "BUY" : "SELL", mins);
-                r.signal = 0;
-            }
-            p.edit().putString("blocked", blocked).apply();
+            Strategy.Result r = Strategy.evaluate(sym, true);
+            String blocked = process(c, r);
             p.edit()
+                    .putString("blocked", blocked)
                     .putString("checked", now)
                     .putString("rsym", sym)
                     .putString("error", "")
@@ -185,27 +175,8 @@ public class SignalService extends Service {
                     .putFloat("tp", (float) r.tp)
                     .putFloat("sld", (float) r.slDist)
                     .putFloat("tpd", (float) r.tpDist)
+                    .putString("scan_" + sym, scanText(r))
                     .apply();
-
-            long last = p.getLong("lastBar", 0);
-            if (r.signal != 0 && r.marketOpen && r.barTime != last) {
-                p.edit().putLong("lastBar", r.barTime)
-                        .putInt("lastSide_" + sym, r.signal)
-                        .putLong("lastSigMs_" + sym, nowMs).apply();
-                String side = r.signal > 0 ? "BUY" : "SELL";
-                String line = String.format(Locale.US,
-                        "%s  %s %s (%s)  SL -%s  TP +%s",
-                        new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
-                        r.sym, side, r.kind,
-                        Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
-                String hist = p.getString("history", "");
-                String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
-                StringBuilder sb = new StringBuilder(line);
-                for (int i = 0; i < Math.min(old.length, 19); i++) sb.append("\n").append(old[i]);
-                p.edit().putString("history", sb.toString()).apply();
-                notifySignal(c, side, r);
-                alert(c);
-            }
             return r;
         } catch (Exception e) {
             p.edit().putString("checked", now)
@@ -213,6 +184,69 @@ public class SignalService extends Service {
                     .apply();
             return null;
         }
+    }
+
+    private static String scanText(Strategy.Result r) {
+        String t = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+        return t + " " + (r.signal > 0 ? "BUY" : r.signal < 0 ? "SELL" : "—");
+    }
+
+    /** Watch every enabled symbol in the background (each one about once a minute). */
+    static void scanAll(Context c) {
+        SharedPreferences p = prefs(c);
+        String shown = p.getString("sym", "XAUUSD");
+        long nowMs = System.currentTimeMillis();
+        int done = 0;
+        for (String sym : Syms.names()) {
+            if (done >= 3) break;   // keep each loop short
+            if (sym.equals(shown) || !Syms.watched(p, sym)) continue;
+            if (nowMs - p.getLong("scanMs_" + sym, 0) < 60_000) continue;
+            p.edit().putLong("scanMs_" + sym, nowMs).apply();
+            done++;
+            try {
+                Strategy.Result r = Strategy.evaluate(sym, true);
+                process(c, r);
+                p.edit().putString("scan_" + sym, scanText(r)).apply();
+            } catch (Exception e) {
+                p.edit().putString("scan_" + sym,
+                        new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + " ✗").apply();
+            }
+        }
+    }
+
+    /** 30-min opposite-signal block, then notify once per bar per symbol. Returns the block reason. */
+    static synchronized String process(Context c, Strategy.Result r) {
+        SharedPreferences p = prefs(c);
+        String sym = r.sym;
+        long nowMs = System.currentTimeMillis();
+        String blocked = "";
+        int lastSide = p.getInt("lastSide_" + sym, 0);
+        long lastMs = p.getLong("lastSigMs_" + sym, 0);
+        if (r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
+            long mins = (nowMs - lastMs) / 60_000L;
+            blocked = String.format(Locale.US, "បិទសញ្ញា %s ព្រោះ %s ទើបចេញ %d នាទីមុន (ទីផ្សាររេ)",
+                    r.signal > 0 ? "BUY" : "SELL", lastSide > 0 ? "BUY" : "SELL", mins);
+            r.signal = 0;
+        }
+        if (r.signal != 0 && r.marketOpen && r.barTime != p.getLong("lastBar_" + sym, 0)) {
+            p.edit().putLong("lastBar_" + sym, r.barTime)
+                    .putInt("lastSide_" + sym, r.signal)
+                    .putLong("lastSigMs_" + sym, nowMs).apply();
+            String side = r.signal > 0 ? "BUY" : "SELL";
+            String line = String.format(Locale.US,
+                    "%s  %s %s (%s)  SL -%s  TP +%s",
+                    new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
+                    sym, side, r.kind,
+                    Strategy.dist(sym, r.slDist), Strategy.dist(sym, r.tpDist));
+            String hist = p.getString("history", "");
+            String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
+            StringBuilder sb = new StringBuilder(line);
+            for (int i = 0; i < Math.min(old.length, 29); i++) sb.append("\n").append(old[i]);
+            p.edit().putString("history", sb.toString()).apply();
+            notifySignal(c, side, r);
+            alert(c);
+        }
+        return blocked;
     }
 
     /** Vibrate 3 times as an ALARM, so it still buzzes when the phone is on silent / vibrate-off. */
@@ -288,11 +322,14 @@ public class SignalService extends Service {
                 ? new Notification.Builder(c, CH_SIGNAL)
                 : new Notification.Builder(c);
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), fl);
+        int nid = 1000 + java.util.Arrays.asList(Syms.names()).indexOf(r.sym);
+        Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", r.sym)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent open = PendingIntent.getActivity(c, nid, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);
         String text = String.format(Locale.US,
                 "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
                 Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
-        Notification n = b.setContentTitle("សញ្ញា " + side + " " + r.sym + " M5 (" + r.kind + ")")
+        Notification n = b.setContentTitle(side + " " + r.sym + " · M5 (" + r.kind + ") · ចុចដើម្បីបើក MT5")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher)
@@ -302,6 +339,6 @@ public class SignalService extends Service {
                 .setPriority(Notification.PRIORITY_HIGH)
                 .build();
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
-        nm.notify((int) (System.currentTimeMillis() % 100000) + 100, n);
+        nm.notify(nid, n);
     }
 }

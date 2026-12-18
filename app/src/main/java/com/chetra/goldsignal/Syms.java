@@ -56,6 +56,11 @@ class Syms {
         return i != null ? i : ALL.get("XAUUSD");
     }
 
+    /** Is this symbol watched in the background? (EURUSD off by default) */
+    static boolean watched(android.content.SharedPreferences p, String sym) {
+        return p.getBoolean("watch_" + sym, !"EURUSD".equals(sym));
+    }
+
     static String[] names() { return ALL.keySet().toArray(new String[0]); }
 
     /** Money for a price move d at 0.01 lot, in USD. */

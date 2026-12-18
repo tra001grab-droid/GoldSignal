@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
+    private final Button[] watchBtns = new Button[Syms.names().length];
     private LinearLayout lotBox;
     private TextView tLot, tLotNote, tDir;
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
@@ -215,6 +216,31 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(-1, dp(52));
         ls.topMargin = dp(10);
         root.addView(bSym, ls);
+
+        // ---- symbols watched in the background ----
+        TextView wTitle = text("តាមដានទាំងអស់ក្នុងពេលតែមួយ (ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
+        wTitle.setPadding(0, dp(14), 0, dp(4));
+        root.addView(wTitle);
+        String[] wn = Syms.names();
+        LinearLayout wr = null;
+        for (int i = 0; i < wn.length; i++) {
+            if (i % 3 == 0) {
+                wr = new LinearLayout(this);
+                root.addView(wr);
+            }
+            final String nm = wn[i];
+            Button wb = button(nm, Color.parseColor("#1F1F1F"), MUTED);
+            wb.setTextSize(12);
+            wb.setOnClickListener(v -> {
+                SharedPreferences sp = SignalService.prefs(this);
+                sp.edit().putBoolean("watch_" + nm, !Syms.watched(sp, nm)).apply();
+                render();
+            });
+            watchBtns[i] = wb;
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, dp(58), 1);
+            wl.setMargins(dp(2), dp(3), dp(2), dp(3));
+            wr.addView(wb, wl);
+        }
 
         bOverlay = button("", Color.parseColor("#3A2F00"), GOLD);
         bOverlay.setOnClickListener(v -> toggleOverlay());
@@ -484,6 +510,15 @@ public class MainActivity extends Activity {
         } else {
             String bl = p.getString("blocked", "");
             tLevels.setText(!bl.isEmpty() ? bl : "គ្មានសញ្ញាលើទៀន M5 ដែលទើបបិទ");
+        }
+        String[] wn = Syms.names();
+        String shown = p.getString("sym", "XAUUSD");
+        for (int i = 0; i < wn.length; i++) {
+            boolean on = Syms.watched(p, wn[i]) || wn[i].equals(shown);
+            String st = p.getString("scan_" + wn[i], "");
+            watchBtns[i].setText((on ? "✓ " : "") + wn[i] + (on && !st.isEmpty() ? "\n" + st : ""));
+            watchBtns[i].setTextColor(on ? (st.endsWith("BUY") ? GREEN : st.endsWith("SELL") ? RED : Color.WHITE) : MUTED);
+            watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String csym = p.getString("sym", "XAUUSD");
         tCal.setText(p.contains("off_" + csym)
