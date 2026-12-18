@@ -56,9 +56,9 @@ class Syms {
         return i != null ? i : ALL.get("XAUUSD");
     }
 
-    /** Is this symbol watched in the background? (EURUSD off by default) */
+    /** Is this symbol watched in the background? (all on by default) */
     static boolean watched(android.content.SharedPreferences p, String sym) {
-        return p.getBoolean("watch_" + sym, !"EURUSD".equals(sym));
+        return p.getBoolean("watch_" + sym, true);
     }
 
     static String[] names() { return ALL.keySet().toArray(new String[0]); }
