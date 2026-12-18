@@ -47,7 +47,9 @@ public class Overlay {
     private LinearLayout body;
     private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
     private TextView tLotL, tLot, tNote;
-    private LinearLayout table, picker;
+    private LinearLayout table, picker, rowCopy;
+    private TextView cSL, cTP;
+    private String copySL = "", copyTP = "", lastSigKey = "init";
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
@@ -226,6 +228,21 @@ public class Overlay {
         tCompact = tv("", 15, Color.WHITE, true);
         body.addView(tCompact);
 
+        // compact: SL / TP chips, tap to copy
+        rowCopy = new LinearLayout(ctx);
+        rowCopy.setVisibility(View.GONE);
+        cSL = copyChip(RED);
+        cTP = copyChip(GREEN);
+        cSL.setOnClickListener(v -> copy("SL", copySL));
+        cTP.setOnClickListener(v -> copy("TP", copyTP));
+        LinearLayout.LayoutParams cl1 = new LinearLayout.LayoutParams(0, -2, 1);
+        cl1.setMargins(0, dp(4), dp(3), 0);
+        LinearLayout.LayoutParams cl2 = new LinearLayout.LayoutParams(0, -2, 1);
+        cl2.setMargins(dp(3), dp(4), 0, 0);
+        rowCopy.addView(cSL, cl1);
+        rowCopy.addView(cTP, cl2);
+        body.addView(rowCopy);
+
         tSignal = tv("—", 30, Color.WHITE, true);
         body.addView(tSignal);
         tLevels = tv("", 13, Color.WHITE, false);
@@ -254,6 +271,11 @@ public class Overlay {
                 LinearLayout cell = new LinearLayout(ctx);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cellL[i] = tv("", 10, MUTED, false);
+                final int ci = i;
+                cell.setOnClickListener(v -> {
+                    if (ci == 0) copy("TP", copyTP);
+                    else if (ci == 1) copy("SL", copySL);
+                });
                 cellV[i] = tv("", 15, Color.WHITE, true);
                 cell.addView(cellL[i]);
                 cell.addView(cellV[i]);
@@ -321,6 +343,30 @@ public class Overlay {
         applyMode();
     }
 
+    private TextView copyChip(int color) {
+        TextView t = tv("", 13, color, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(6), dp(5), dp(6), dp(5));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.parseColor("#2A2A2A"));
+        g.setStroke(dp(1), color);
+        g.setCornerRadius(dp(6));
+        t.setBackground(g);
+        return t;
+    }
+
+    /** Copy a number to the clipboard so it can be pasted into MT5. */
+    private void copy(String what, String val) {
+        if (val == null || val.isEmpty()) return;
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(what, val));
+            android.widget.Toast.makeText(ctx, "បានចម្លង " + what + " " + val, android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+        }
+    }
+
     private void applyMode() {
         int v = compact ? View.GONE : View.VISIBLE;
         tSignal.setVisibility(v);
@@ -329,6 +375,7 @@ public class Overlay {
         tTimer.setVisibility(v);
         table.setVisibility(compact || prefs.getInt("signal", 0) == 0 ? View.GONE : View.VISIBLE);
         tCompact.setVisibility(compact ? View.VISIBLE : View.GONE);
+        rowCopy.setVisibility(compact && prefs.getInt("signal", 0) != 0 ? View.VISIBLE : View.GONE);
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
         if (attached) wm.updateViewLayout(root, lp);
@@ -342,6 +389,8 @@ public class Overlay {
         size(tInfo, 12 * k);
         size(tTimer, 12 * k);
         size(tCompact, 15 * k);
+        size(cSL, 13 * k);
+        size(cTP, 13 * k);
         size(tLotL, 11 * k);
         size(tLot, 34 * k);
         size(tNote, 10 * k);
@@ -367,6 +416,33 @@ public class Overlay {
         long left = 300 - (now % 300);
         String timer = String.format(Locale.US, "ទៀន M5 បិទក្នុង %d:%02d", left / 60, left % 60);
 
+        // a new signal shows the small window; tap the top bar to open the big one
+        String sigKey = sig == 0 ? "" : prefs.getString("rsym", sym) + sig + prefs.getString("showKind", "");
+        if (!sigKey.equals(lastSigKey)) {
+            boolean fresh = !sigKey.isEmpty() && !lastSigKey.equals("init");
+            lastSigKey = sigKey;
+            if (fresh && !compact) {
+                compact = true;
+                prefs.edit().putBoolean("ov_compact", true).apply();
+                applyMode();
+            }
+        }
+        String csym = prefs.getString("rsym", sym);
+        double[] cpv = Strategy.prices(prefs, csym, sig);
+        if (sig != 0) {
+            if (cpv != null) {
+                copySL = Strategy.fmtPrice(csym, cpv[1]);
+                copyTP = Strategy.fmtPrice(csym, cpv[2]);
+            } else {
+                copySL = Strategy.fmtPrice(csym, prefs.getFloat("sld", 0));
+                copyTP = Strategy.fmtPrice(csym, prefs.getFloat("tpd", 0));
+            }
+            cSL.setText("SL " + (cpv != null ? copySL : "±" + copySL) + " ⧉");
+            cTP.setText("TP " + (cpv != null ? copyTP : "±" + copyTP) + " ⧉");
+        } else {
+            copySL = copyTP = "";
+        }
+        rowCopy.setVisibility(compact && sig != 0 ? View.VISIBLE : View.GONE);
         String sigText = sig > 0 ? "BUY" : sig < 0 ? "SELL" : "រង់ចាំ";
         int col = sig > 0 ? GREEN : sig < 0 ? RED : Color.WHITE;
         bg.setStroke(dp(2), sig > 0 ? GREEN : sig < 0 ? RED : GOLD);
@@ -421,10 +497,10 @@ public class Overlay {
             String ls = prefs.getString("rsym", sym);
             double[] pv = Strategy.prices(prefs, ls, sig);
             if (pv != null) {
-                cellL[0].setText("TP · " + rows[0][1]);
+                cellL[0].setText("TP · " + rows[0][1] + " · ចុចចម្លង ⧉");
                 cellV[0].setText(Strategy.fmtPrice(ls, pv[2]));
                 cellV[0].setTextColor(GREEN);
-                cellL[1].setText("SL · " + rows[1][1]);
+                cellL[1].setText("SL · " + rows[1][1] + " · ចុចចម្លង ⧉");
                 cellV[1].setText(Strategy.fmtPrice(ls, pv[1]));
                 cellV[1].setTextColor(RED);
             }
