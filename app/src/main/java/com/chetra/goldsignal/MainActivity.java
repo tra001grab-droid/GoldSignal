@@ -294,6 +294,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        SignalService.ensureRunning(getApplicationContext());
         ui.post(refresher);
     }
 
@@ -335,7 +336,7 @@ public class MainActivity extends Activity {
     }
 
     private void toggle() {
-        boolean running = SignalService.prefs(this).getBoolean("running", false);
+        boolean running = SignalService.alive;
         Intent i = new Intent(this, SignalService.class);
         if (running) {
             i.setAction(SignalService.ACTION_STOP);
@@ -350,7 +351,7 @@ public class MainActivity extends Activity {
 
     private void toggleOverlay() {
         SharedPreferences p = SignalService.prefs(this);
-        boolean running = p.getBoolean("running", false);
+        boolean running = SignalService.alive;
         boolean on = running && p.getBoolean("ov_on", true);
         if (on) {
             startService(new Intent(this, SignalService.class)
@@ -375,7 +376,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         SharedPreferences p = SignalService.prefs(this);
-        boolean running = p.getBoolean("running", false);
+        boolean running = SignalService.alive;
         bOverlay.setText(running && p.getBoolean("ov_on", true)
                 ? "លាក់ផ្ទាំងអណ្តែត"
                 : "បង្ហាញផ្ទាំងអណ្តែតលើ MT5");

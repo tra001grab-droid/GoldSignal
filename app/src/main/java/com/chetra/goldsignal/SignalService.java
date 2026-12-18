@@ -31,6 +31,20 @@ public class SignalService extends Service {
     private HandlerThread thread;
     private Handler handler;
     private Overlay overlay;
+    private android.os.PowerManager.WakeLock wake;
+    /** true only while the service really runs (prefs can be stale after an update / kill). */
+    static volatile boolean alive = false;
+
+    /** Start monitoring if the user had it on (after update, reboot or app open). */
+    static void ensureRunning(Context c) {
+        if (alive || !prefs(c).getBoolean("want_run", false)) return;
+        try {
+            Intent i = new Intent(c, SignalService.class);
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+            else c.startService(i);
+        } catch (Exception ignored) {
+        }
+    }
 
     private final Runnable loop = new Runnable() {
         @Override
@@ -48,7 +62,15 @@ public class SignalService extends Service {
         super.onCreate();
         createChannels(this);
         startAsForeground();
-        prefs(this).edit().putBoolean("running", true).apply();
+        alive = true;
+        prefs(this).edit().putBoolean("running", true).putBoolean("want_run", true).apply();
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "GoldSignal:check");
+            wake.setReferenceCounted(false);
+            wake.acquire();
+        } catch (Exception ignored) {
+        }
         thread = new HandlerThread("gold-signal");
         thread.start();
         handler = new Handler(thread.getLooper());
@@ -60,6 +82,7 @@ public class SignalService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            prefs(this).edit().putBoolean("want_run", false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -76,7 +99,9 @@ public class SignalService extends Service {
 
     @Override
     public void onDestroy() {
+        alive = false;
         prefs(this).edit().putBoolean("running", false).apply();
+        try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) {}
         if (overlay != null) overlay.hide();
         if (handler != null) handler.removeCallbacksAndMessages(null);
         if (thread != null) thread.quitSafely();
