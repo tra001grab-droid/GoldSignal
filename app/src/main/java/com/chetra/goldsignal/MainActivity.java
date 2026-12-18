@@ -331,8 +331,8 @@ public class MainActivity extends Activity {
         root.addView(tHistory);
 
         TextView note = text(
-                "តម្លៃមកពី Binance (XAUUSD, EURUSD, BTC, ETH) និង Yahoo Finance (GBPUSD, USDJPY, AUDUSD, XAGUSD, USOIL)។ "
-                        + "តម្លៃ XAGUSD និង USOIL យឺតប្រហែល 10 នាទី។ តម្លៃអាចខុសពី broker បន្តិច។ "
+                "តម្លៃមកពី Binance (XAUUSD, EURUSD) និង Yahoo Finance (គូរូបិយប័ណ្ណផ្សេងទៀត និង XAGUSD)។ "
+                        + "តម្លៃ XAGUSD យឺតប្រហែល 10 នាទី។ តម្លៃអាចខុសពី broker បន្តិច។ "
                         + "ទំហំកិច្ចសន្យា (contract size) ខុសគ្នាតាម broker · ពិនិត្យក្នុង MT5 › Specification។ "
                         + "App នេះមិនបើក order ទេ ហើយគ្មានតម្រងព័ត៌មាន USD ដូច EA ឡើយ។ "
                         + "សូមពិនិត្យតម្លៃក្នុង MT5 មុនចូល។ ឧបករណ៍សិក្សា មិនមែនដំបូន្មានវិនិយោគទេ។",
@@ -352,6 +352,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        SharedPreferences sp0 = SignalService.prefs(this);
+        sp0.edit().putString("sym", Syms.valid(sp0.getString("sym", "XAUUSD"))).apply();
+        Syms.audusd = sp0.getFloat("px_AUDUSD", 0.65f);
         SignalService.ensureRunning(getApplicationContext());
         ui.post(refresher);
     }

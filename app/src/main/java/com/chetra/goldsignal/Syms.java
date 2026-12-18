@@ -18,6 +18,9 @@ class Syms {
         final boolean usdBase;  // USD is the base currency (USDJPY): P/L is in quote ccy
         final boolean crypto;   // trades 24/7
         final boolean delayed;  // source data is ~10 min late
+        boolean cross;          // AUD cross (AUDNZD, AUDJPY …): P/L in quote ccy, base is AUD
+
+        Info cross() { cross = true; return this; }
 
         Info(String name, boolean yahoo, String ticker, String source, double units, double pip,
              int digits, boolean fx, boolean usdBase, boolean crypto, boolean delayed) {
@@ -38,21 +41,30 @@ class Syms {
     static final Map<String, Info> ALL = new LinkedHashMap<>();
 
     static {
-        add(new Info("XAUUSD", false, "PAXGUSDT", "PAXG/USDT (Binance)", 100, 0.1, 2, false, false, false, false));
+        // same list and order as the STMarket MT5 Quotes screen
         add(new Info("EURUSD", false, "EURUSDT", "EUR/USDT (Binance)", 100000, 0.0001, 5, true, false, false, false));
         add(new Info("GBPUSD", true, "GBPUSD=X", "GBPUSD (Yahoo)", 100000, 0.0001, 5, true, false, false, false));
         add(new Info("USDJPY", true, "JPY=X", "USDJPY (Yahoo)", 100000, 0.01, 3, true, true, false, false));
+        add(new Info("USDCHF", true, "CHF=X", "USDCHF (Yahoo)", 100000, 0.0001, 5, true, true, false, false));
+        add(new Info("USDCAD", true, "CAD=X", "USDCAD (Yahoo)", 100000, 0.0001, 5, true, true, false, false));
         add(new Info("AUDUSD", true, "AUDUSD=X", "AUDUSD (Yahoo)", 100000, 0.0001, 5, true, false, false, false));
+        add(new Info("AUDNZD", true, "AUDNZD=X", "AUDNZD (Yahoo)", 100000, 0.0001, 5, true, false, false, false).cross());
+        add(new Info("AUDCAD", true, "AUDCAD=X", "AUDCAD (Yahoo)", 100000, 0.0001, 5, true, false, false, false).cross());
+        add(new Info("AUDCHF", true, "AUDCHF=X", "AUDCHF (Yahoo)", 100000, 0.0001, 5, true, false, false, false).cross());
+        add(new Info("AUDJPY", true, "AUDJPY=X", "AUDJPY (Yahoo)", 100000, 0.01, 3, true, false, false, false).cross());
+        add(new Info("XAUUSD", false, "PAXGUSDT", "PAXG/USDT (Binance)", 100, 0.1, 2, false, false, false, false));
         add(new Info("XAGUSD", true, "SI=F", "Silver futures (Yahoo, យឺត ~10 នាទី)", 5000, 0.01, 3, false, false, false, true));
-        add(new Info("USOIL", true, "CL=F", "WTI futures (Yahoo, យឺត ~10 នាទី)", 1000, 0.01, 2, false, false, false, true));
-        add(new Info("BTCUSD", false, "BTCUSDT", "BTC/USDT (Binance)", 1, 1, 2, false, false, true, false));
-        add(new Info("ETHUSD", false, "ETHUSDT", "ETH/USDT (Binance)", 1, 0.1, 2, false, false, true, false));
     }
+
+    /** Last AUDUSD price, used to turn AUD-cross P/L into USD. */
+    static volatile double audusd = 0.65;
 
     private static void add(Info i) { ALL.put(i.name, i); }
 
+    static String valid(String name) { return name != null && ALL.containsKey(name) ? name : "XAUUSD"; }
+
     static Info get(String name) {
-        Info i = ALL.get(name);
+        Info i = name == null ? null : ALL.get(name);
         return i != null ? i : ALL.get("XAUUSD");
     }
 
@@ -67,12 +79,16 @@ class Syms {
     static double money(String sym, double d, double lots, double price) {
         Info i = get(sym);
         double m = d * i.units * lots;
-        return i.usdBase && price > 0 ? m / price : m;
+        if (i.usdBase && price > 0) return m / price;
+        if (i.cross && price > 0) return m / price * audusd;   // quote ccy -> AUD -> USD
+        return m;
     }
 
     static double margin(String sym, double lots, double price, double lev) {
         Info i = get(sym);
         if (lev <= 0) return 0;
-        return i.usdBase ? lots * i.units / lev : lots * i.units * price / lev;
+        if (i.usdBase) return lots * i.units / lev;
+        if (i.cross) return lots * i.units * audusd / lev;     // base is AUD
+        return lots * i.units * price / lev;
     }
 }

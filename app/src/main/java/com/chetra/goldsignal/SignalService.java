@@ -65,6 +65,9 @@ public class SignalService extends Service {
         createChannels(this);
         startAsForeground();
         alive = true;
+        SharedPreferences sp0 = prefs(this);
+        Syms.audusd = sp0.getFloat("px_AUDUSD", 0.65f);
+        sp0.edit().putString("sym", Syms.valid(sp0.getString("sym", "XAUUSD"))).apply();
         prefs(this).edit().putBoolean("running", true).putBoolean("want_run", true).apply();
         try {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
@@ -217,6 +220,10 @@ public class SignalService extends Service {
     /** 30-min opposite-signal block, then notify once per bar per symbol. Returns the block reason. */
     static synchronized String process(Context c, Strategy.Result r) {
         SharedPreferences p = prefs(c);
+        if ("AUDUSD".equals(r.sym) && r.price > 0) {
+            Syms.audusd = r.price;
+            p.edit().putFloat("px_AUDUSD", (float) r.price).apply();
+        }
         String sym = r.sym;
         long nowMs = System.currentTimeMillis();
         String blocked = "";
