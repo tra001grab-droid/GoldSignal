@@ -48,7 +48,7 @@ public class Overlay {
     private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
     private TextView tLotL, tLot, tNote;
     private LinearLayout table, picker, rowCopy;
-    private TextView cSL, cTP;
+    private TextView cSL, cTP, tShot, tAna;
     private String copySL = "", copyTP = "", lastSigKey = "init";
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
     private GradientDrawable bg;
@@ -226,7 +226,17 @@ public class Overlay {
         body.addView(picker);
 
         tCompact = tv("", 15, Color.WHITE, true);
-        body.addView(tCompact);
+        LinearLayout rowC2 = new LinearLayout(ctx);
+        rowC2.setGravity(Gravity.CENTER_VERTICAL);
+        rowC2.addView(tCompact, new LinearLayout.LayoutParams(0, -2, 1));
+        tShot = copyChip(GOLD);
+        tShot.setText("📷 វិភាគ");
+        tShot.setOnClickListener(v -> analyzeNow());
+        rowC2.addView(tShot, new LinearLayout.LayoutParams(-2, -2));
+        body.addView(rowC2);
+        tAna = tv("", 12, Color.WHITE, true);
+        tAna.setVisibility(View.GONE);
+        body.addView(tAna);
 
         // compact: SL / TP chips, tap to copy
         rowCopy = new LinearLayout(ctx);
@@ -367,6 +377,35 @@ public class Overlay {
         }
     }
 
+    /** 📷: analyse the shown symbol right now and show BUY / SELL / wait for 3 minutes. */
+    private void analyzeNow() {
+        final String asym = prefs.getString("sym", "XAUUSD");
+        tShot.setText("⏳ …");
+        new Thread(() -> {
+            String msg = null;
+            try {
+                Strategy.Result r = Formulas.analyze(asym);
+                prefs.edit().putString("an_sym", asym)
+                        .putInt("an_sig", r.signal)
+                        .putInt("an_sum", r.trend)
+                        .putString("an_txt", r.kind)
+                        .putFloat("an_sld", (float) r.slDist)
+                        .putFloat("an_tpd", (float) r.tpDist)
+                        .putLong("an_until", System.currentTimeMillis() + 180_000)
+                        .apply();
+            } catch (Exception e) {
+                msg = "វិភាគមិនបាន: " + e.getClass().getSimpleName();
+            }
+            final String m = msg;
+            main.post(() -> {
+                tShot.setText("📷 វិភាគ");
+                if (m != null) android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show();
+                render();
+                if (attached) wm.updateViewLayout(root, lp);
+            });
+        }).start();
+    }
+
     private void applyMode() {
         int v = compact ? View.GONE : View.VISIBLE;
         tSignal.setVisibility(v);
@@ -375,7 +414,7 @@ public class Overlay {
         tTimer.setVisibility(v);
         table.setVisibility(compact || prefs.getInt("signal", 0) == 0 ? View.GONE : View.VISIBLE);
         tCompact.setVisibility(compact ? View.VISIBLE : View.GONE);
-        rowCopy.setVisibility(compact && prefs.getInt("signal", 0) != 0 ? View.VISIBLE : View.GONE);
+        rowCopy.setVisibility(prefs.getInt("signal", 0) != 0 ? View.VISIBLE : View.GONE);
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
         if (attached) wm.updateViewLayout(root, lp);
@@ -390,6 +429,8 @@ public class Overlay {
         size(tTimer, 12 * k);
         size(tCompact, 15 * k);
         size(cSL, 13 * k);
+        size(tShot, 13 * k);
+        size(tAna, 12 * k);
         size(cTP, 13 * k);
         size(tLotL, 11 * k);
         size(tLot, 34 * k);
@@ -441,7 +482,27 @@ public class Overlay {
         } else {
             copySL = copyTP = "";
         }
-        rowCopy.setVisibility(compact && sig != 0 ? View.VISIBLE : View.GONE);
+        // 📷 analysis result (3 minutes)
+        boolean ana = prefs.getLong("an_until", 0) > System.currentTimeMillis()
+                && prefs.getString("an_sym", "").equals(sym);
+        if (ana) {
+            int as = prefs.getInt("an_sig", 0), sum = prefs.getInt("an_sum", 0);
+            tAna.setText("📷 " + sym + ": " + (as > 0 ? "BUY" : as < 0 ? "SELL" : "រង់ចាំ")
+                    + " (" + (sum > 0 ? "+" : "") + sum + "/5) · " + prefs.getString("an_txt", ""));
+            tAna.setTextColor(as > 0 ? GREEN : as < 0 ? RED : Color.WHITE);
+            tAna.setVisibility(View.VISIBLE);
+            if (sig == 0 && as != 0) {
+                double[] apv = Strategy.prices(prefs, sym, as, prefs.getFloat("an_sld", 0), prefs.getFloat("an_tpd", 0));
+                copySL = apv != null ? Strategy.fmtPrice(sym, apv[1]) : "";
+                copyTP = apv != null ? Strategy.fmtPrice(sym, apv[2]) : "";
+                cSL.setText(apv != null ? "SL " + copySL + " ⧉" : "SL: កំពុងរកតម្លៃ…");
+                cTP.setText(apv != null ? "TP " + copyTP + " ⧉" : "TP: កំពុងរកតម្លៃ…");
+            }
+        } else {
+            tAna.setVisibility(View.GONE);
+        }
+        boolean showCopy = sig != 0 || (ana && prefs.getInt("an_sig", 0) != 0);
+        rowCopy.setVisibility(showCopy ? View.VISIBLE : View.GONE);
         String sigText = sig > 0 ? "BUY" : sig < 0 ? "SELL" : "រង់ចាំ";
         int col = sig > 0 ? GREEN : sig < 0 ? RED : Color.WHITE;
         bg.setStroke(dp(2), sig > 0 ? GREEN : sig < 0 ? RED : GOLD);

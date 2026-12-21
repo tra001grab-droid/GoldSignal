@@ -219,6 +219,69 @@ class Formulas {
         return r;
     }
 
+    // ---------- 📷 instant analysis: 5 votes, right now ----------
+    /** Result.signal = overall side (needs 3 of 5 votes), Result.kind = the votes as text. */
+    static Strategy.Result analyze(String sym) throws Exception {
+        Syms.Info si = Syms.get(sym);
+        Strategy.Bars m5 = Strategy.fetch(si, "5m", 300);
+        Strategy.Bars m15 = Strategy.fetch(si, "15m", 600);
+        Strategy.Bars h1 = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars h4 = Strategy.fetch(si, "4h", 400);
+        Strategy.Result r = new Strategy.Result();
+        r.sym = sym;
+        r.price = m5.c[m5.n - 1];
+        int[] v = new int[5];
+        // 1. M15 trend: EMA50 vs EMA200 with ADX >= 16
+        int j = m15.n - 2;
+        double[] tf = Strategy.ema(m15.c, 50), ts = Strategy.ema(m15.c, 200), ad = Strategy.adx(m15, 14);
+        v[0] = ad[j] < 16 ? 0 : tf[j] > ts[j] ? 1 : tf[j] < ts[j] ? -1 : 0;
+        // 2. H1 EMA20 vs EMA50
+        int i = h1.n - 2;
+        double[] e20 = Strategy.ema(h1.c, 20), e50 = Strategy.ema(h1.c, 50);
+        v[1] = e20[i] > e50[i] ? 1 : e20[i] < e50[i] ? -1 : 0;
+        // 3. H1 Supertrend direction
+        v[2] = stDir(h1)[i];
+        // 4. H4 trend
+        int k = h4.n - 2;
+        double[] f4 = Strategy.ema(h4.c, 50), s4 = Strategy.ema(h4.c, 200);
+        v[3] = f4[k] > s4[k] && h4.c[k] > f4[k] ? 1 : f4[k] < s4[k] && h4.c[k] < f4[k] ? -1 : 0;
+        // 5. RSI M5 momentum
+        double rs = Strategy.rsi(m5.c, 14)[m5.n - 2];
+        v[4] = rs > 55 ? 1 : rs < 45 ? -1 : 0;
+        int sum = 0;
+        for (int x : v) sum += x;
+        r.signal = sum >= 3 ? 1 : sum <= -3 ? -1 : 0;
+        r.trend = sum;
+        r.rsi = rs;
+        double a = Strategy.atr(h1, 14)[i];
+        r.atr = a;
+        r.slDist = 1.5 * a;
+        r.tpDist = 2 * r.slDist;
+        String[] nm = {"M15", "H1", "ST", "H4", "RSI"};
+        StringBuilder sb = new StringBuilder();
+        for (int q = 0; q < 5; q++) sb.append(q > 0 ? " " : "").append(nm[q]).append(v[q] > 0 ? "↑" : v[q] < 0 ? "↓" : "–");
+        r.kind = sb.toString();
+        return r;
+    }
+
+    static int[] stDir(Strategy.Bars b) {
+        int n = b.n;
+        double[] a = Strategy.atr(b, 10);
+        int[] dir = new int[n];
+        double up = 0, dn = 0;
+        for (int k = 10; k < n; k++) {
+            double m = (b.h[k] + b.l[k]) / 2;
+            double bu = m + 3 * a[k], bd = m - 3 * a[k];
+            up = (k == 10 || bu < up || b.c[k - 1] > up) ? bu : up;
+            dn = (k == 10 || bd > dn || b.c[k - 1] < dn) ? bd : dn;
+            int d = dir[k - 1] == 0 ? 1 : dir[k - 1];
+            if (d < 0 && b.c[k] > up) d = 1;
+            else if (d > 0 && b.c[k] < dn) d = -1;
+            dir[k] = d;
+        }
+        return dir;
+    }
+
     private static double hh(Strategy.Bars b, int from, int to) {
         double v = -1e18;
         for (int k = from; k < to; k++) v = Math.max(v, b.h[k]);

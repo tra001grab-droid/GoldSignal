@@ -337,6 +337,10 @@ public class Strategy {
      * gold/silver need the user's calibration (offset) first. null if unknown.
      */
     static double[] prices(android.content.SharedPreferences p, String sym, int sig) {
+        return prices(p, sym, sig, p.getFloat("sld", 0), p.getFloat("tpd", 0));
+    }
+
+    static double[] prices(android.content.SharedPreferences p, String sym, int sig, double sl, double tp) {
         if (sig == 0) return null;
         String k = "off_" + sym;
         double off;
@@ -346,7 +350,6 @@ public class Strategy {
         else return null;
         double e = p.getFloat("price", 0) + off;
         if (e <= 0) return null;
-        double sl = p.getFloat("sld", 0), tp = p.getFloat("tpd", 0);
         return new double[]{e, sig > 0 ? e - sl : e + sl, sig > 0 ? e + tp : e - tp};
     }
 
