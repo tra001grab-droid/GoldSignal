@@ -338,13 +338,14 @@ public class MainActivity extends Activity {
             sbCr.addView(sbB, sbCl);
         }
         // range typed from the user's own MT5 (H1 candles 01:00-08:00 server: highest high / lowest low)
-        root.addView(text("Range ពី MT5 របស់អ្នក (ត្រឹមត្រូវជាង): មើលទៀន H1 ម៉ោង 01:00–08:00 server · "
-                + "High ខ្ពស់បំផុត និង Low ទាបបំផុត", 12, MUTED, false));
+        root.addView(text("ពី MT5 របស់អ្នក (ត្រឹមត្រូវជាង): Range = ទៀន H1 ម៉ោង 01:00–08:00 server "
+                + "(High ខ្ពស់បំផុត / Low ទាបបំផុត) · ATR D1 = indicator ATR(14) លើក្រាប់ D1 "
+                + "អានលើទៀនថ្ងៃមុន (ថ្ងៃដែលបិទរួច)", 12, MUTED, false));
         LinearLayout mRow = new LinearLayout(this);
         mRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         root.addView(mRow);
-        final EditText eHi = new EditText(this), eLo = new EditText(this);
-        for (EditText e : new EditText[]{eHi, eLo}) {
+        final EditText eHi = new EditText(this), eLo = new EditText(this), eAtr = new EditText(this);
+        for (EditText e : new EditText[]{eHi, eLo, eAtr}) {
             e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
             e.setTextColor(Color.WHITE);
             e.setTextSize(16);
@@ -353,8 +354,10 @@ public class MainActivity extends Activity {
         }
         eHi.setHint("Range High");
         eLo.setHint("Range Low");
+        eAtr.setHint("ATR D1 (MT5)");
         mRow.addView(eHi, new LinearLayout.LayoutParams(0, -2, 1));
         mRow.addView(eLo, new LinearLayout.LayoutParams(0, -2, 1));
+        mRow.addView(eAtr, new LinearLayout.LayoutParams(0, -2, 1));
         Button bCalc = button("គណនា", GOLD, Color.BLACK);
         bCalc.setTextSize(13);
         bCalc.setOnClickListener(v -> {
@@ -365,12 +368,22 @@ public class MainActivity extends Activity {
                 long nowS = SessionBreakout.toServer(System.currentTimeMillis());
                 java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
                 df.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-                SignalService.prefs(this).edit().putString("sb_mdate", df.format(new java.util.Date(nowS)))
+                String at = eAtr.getText().toString().trim();
+                double atr = at.isEmpty() ? Double.NaN : Double.parseDouble(at);
+                SharedPreferences.Editor me = SignalService.prefs(this).edit()
+                        .putString("sb_mdate", df.format(new java.util.Date(nowS)))
                         .putLong("sb_mhi", hiC).putLong("sb_mlo", loC).putLong("sb_ms", 0)
-                        .putString("sb_notified", "").apply();
+                        .putString("sb_notified", "");
+                if (!Double.isNaN(atr) && atr > 0) me.putFloat("sb_matr", (float) atr);
+                else me.remove("sb_matr");
+                me.apply();
                 SessionBreakout.Levels l = SessionBreakout.levels(hiC, loC);
+                double ratio = !Double.isNaN(atr) && atr > 0 ? l.widthC / 100.0 / atr : Double.NaN;
+                String atrLine = Double.isNaN(ratio) ? "ATR unverified – enter MT5 ATR"
+                        : String.format(Locale.US, "WIDTH / ATR = %.3f (ត្រូវនៅចន្លោះ 0.150 – 0.700) %s", ratio,
+                            ratio < 0.15 ? "→ range_too_narrow" : ratio > 0.70 ? "→ range_too_wide" : "✔");
                 new android.app.AlertDialog.Builder(this).setTitle("6 Session v3 · ថ្ងៃនេះ")
-                        .setMessage("Width " + SessionBreakout.p(l.widthC) + "\n\n"
+                        .setMessage("Width " + SessionBreakout.p(l.widthC) + "\n" + atrLine + "\n\n"
                                 + "BUY STOP " + SessionBreakout.p(l.buyE) + "\nSL " + SessionBreakout.p(l.buySL)
                                 + "\nTP " + SessionBreakout.p(l.buyTP) + "\n\nSELL STOP " + SessionBreakout.p(l.sellE)
                                 + "\nSL " + SessionBreakout.p(l.sellSL) + "\nTP " + SessionBreakout.p(l.sellTP)
@@ -537,7 +550,11 @@ public class MainActivity extends Activity {
             sb.append("\nRange ").append(SessionBreakout.p(p.getLong("sb_hi", 0))).append(" – ")
                     .append(SessionBreakout.p(p.getLong("sb_lo", 0))).append(" (").append(p.getInt("sb_cnt", 0)).append(" ទៀន M5)");
         float atr = p.getFloat("sb_datr", -1);
-        if (atr > 0) sb.append(String.format(Locale.US, " · ATR ថ្ងៃ %.2f", atr));
+        if (atr > 0) sb.append(String.format(Locale.US, "\nATR D1 %.2f (%s)", atr, p.getString("sb_atrsrc", "")));
+        float ratio = p.getFloat("sb_ratio", -1);
+        if (ratio > 0) sb.append(String.format(Locale.US, " · WIDTH/ATR = %.3f (0.150–0.700)", ratio));
+        if (p.getBoolean("sb_atrunv", false)) sb.append("\n⚠ ATR unverified – enter MT5 ATR");
+        if (SessionBreakout.approx(st)) sb.append("\n⚠ approximate: ស្ថានភាពនេះគណនាពីតម្លៃ PAXG មិនមែនពី MT5 · ពិនិត្យក្នុង MT5");
         String orders = SignalService.sbOrders(p);
         if (!orders.isEmpty() && !"WAITING_RANGE".equals(st) && !"SKIPPED".equals(st)) sb.append("\n").append(orders);
         if (!p.getString("sb_trig", "").isEmpty()) sb.append("\nចូលនៅ ").append(p.getString("sb_trig", "")).append(" server");

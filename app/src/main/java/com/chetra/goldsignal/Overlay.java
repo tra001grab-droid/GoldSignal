@@ -508,7 +508,8 @@ public class Overlay {
         // 6 Session Breakout v3 line (XAUUSD only)
         String sbs = prefs.getString("sb_state", "");
         if ("XAUUSD".equals(sym) && prefs.getBoolean("f_sb", true) && !sbs.isEmpty()) {
-            String t = "6 Session v3: " + sbs;
+            String t = "6 Session v3: " + sbs + (SessionBreakout.approx(sbs) ? " (approximate)" : "")
+                    + (prefs.getBoolean("sb_atrunv", false) && !"SKIPPED".equals(sbs) ? " · ATR unverified" : "");
             if ("SKIPPED".equals(sbs)) t += " (" + SessionBreakout.reasonKh(prefs.getString("sb_reason", "")) + ")";
             String od = SignalService.sbOrders(prefs);
             if (!od.isEmpty() && !"WAITING_RANGE".equals(sbs) && !"SKIPPED".equals(sbs)) t += "\n" + od;

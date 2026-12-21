@@ -290,7 +290,8 @@ public class SignalService extends Service {
                 s5.o[i] = m5.o[i] + off; s5.h[i] = m5.h[i] + off; s5.l[i] = m5.l[i] + off; s5.c[i] = m5.c[i] + off;
             }
             SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now,
-                    p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0));
+                    p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0),
+                    p.contains("sb_matr") ? p.getFloat("sb_matr", 0) : Double.NaN);
             SharedPreferences.Editor ed = p.edit()
                     .putString("sb_date", d.date).putString("sb_state", d.state).putString("sb_reason", d.reason)
                     .putLong("sb_hi", d.hiC).putLong("sb_lo", d.loC).putInt("sb_cnt", d.candles)
@@ -299,7 +300,10 @@ public class SignalService extends Service {
                     .putString("sb_trig", d.triggerTime).putString("sb_closeT", d.closeTime)
                     .putFloat("sb_result", (float) d.resultUsd001)
                     .putString("sb_src", d.manual ? "Range ពី MT5 (វាយដោយដៃ)" : "PAXG + " + src)
-                    .putString("sb_err", "");
+                    .putString("sb_err", "")
+                    .putString("sb_atrsrc", d.atrSrc).putBoolean("sb_atrunv", d.atrUnverified)
+                    .putFloat("sb_ratio", (float) (Double.isNaN(d.ratio) ? -1 : d.ratio))
+                    .putFloat("sb_paxgatr", (float) (Double.isNaN(d.paxgAtr) ? -1 : d.paxgAtr));
             if (d.lv != null) {
                 ed.putLong("sb_bE", d.lv.buyE).putLong("sb_bSL", d.lv.buySL).putLong("sb_bTP", d.lv.buyTP)
                         .putLong("sb_sE", d.lv.sellE).putLong("sb_sSL", d.lv.sellSL).putLong("sb_sTP", d.lv.sellTP);
@@ -333,18 +337,22 @@ public class SignalService extends Service {
     private static void notifySB(Context c, SessionBreakout.Day d) {
         createChannels(c);
         SharedPreferences p = prefs(c);
-        String title = "XAUUSD 6 Session v3 · " + SessionBreakout.stateKh(d.state);
+        String title = "XAUUSD 6 Session v3 · " + SessionBreakout.stateKh(d.state)
+                + (SessionBreakout.approx(d.state) ? " (approximate)" : "");
+        if ("PENDING".equals(d.state) && d.atrUnverified) title += " · ATR unverified";
         String text;
         switch (d.state) {
             case "PENDING": text = "ដាក់ order រង់ចាំក្នុង MT5 (Lot 0.01):\n" + sbOrders(p)
                     + "\nលុបចោលបើមិនទាន់ចូលមុន 15:00 server"; break;
-            case "ACTIVE_BUY": text = "BUY ចូលនៅ " + d.triggerTime + " server · ត្រូវលុប SELL STOP ចោលភ្លាម"; break;
-            case "ACTIVE_SELL": text = "SELL ចូលនៅ " + d.triggerTime + " server · ត្រូវលុប BUY STOP ចោលភ្លាម"; break;
+            case "ACTIVE_BUY": text = "ប្រហែល BUY បានចូលនៅ " + d.triggerTime + " server (approximate, PAXG) · "
+                    + "ពិនិត្យក្នុង MT5 · បើ BUY STOP ចូលពិត ត្រូវលុប SELL STOP ចោល"; break;
+            case "ACTIVE_SELL": text = "ប្រហែល SELL បានចូលនៅ " + d.triggerTime + " server (approximate, PAXG) · "
+                    + "ពិនិត្យក្នុង MT5 · បើ SELL STOP ចូលពិត ត្រូវលុប BUY STOP ចោល"; break;
             case "SKIPPED": text = "មូលហេតុ: " + SessionBreakout.reasonKh(d.reason); break;
-            case "EXPIRED": text = "លុប BUY STOP / SELL STOP ដែលនៅសល់ក្នុង MT5"; break;
+            case "EXPIRED": text = "15:00 server: លុប BUY STOP / SELL STOP ដែលនៅសល់ក្នុង MT5 (approximate, PAXG)"; break;
             case "CLOSED_TIME": text = "បិទ trade ដែលនៅបើកភ្លាម (22:00 server) · ប្រហែល "
                     + String.format(Locale.US, "%+.2f", d.resultUsd001) + " $ នៅ 0.01 lot"; break;
-            default: text = String.format(Locale.US, "លទ្ធផលប្រហែល %+.2f $ នៅ 0.01 lot", d.resultUsd001);
+            default: text = String.format(Locale.US, "approximate (PAXG): លទ្ធផលប្រហែល %+.2f $ នៅ 0.01 lot · ពិនិត្យ History ក្នុង MT5", d.resultUsd001);
         }
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", "XAUUSD").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

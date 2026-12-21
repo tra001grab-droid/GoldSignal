@@ -56,14 +56,19 @@ class SessionBreakout {
         return l;
     }
 
-    /** Steps 2, 3 and 5 at 09:00. Returns a skip reason or null; sets which sides are created. */
+    /**
+     * Steps 2, 3 and 5 at 09:00. Returns a skip reason or null; sets which sides are created.
+     * datr = NaN means the ATR is not verified: the 0.15 / 0.70 filter is not applied.
+     */
     static String filters(long hiC, long loC, double datr, double spread, long bidC, long askC, boolean[] sides) {
         long w = hiC - loC;
         if (w <= 0) return "range_not_available";
         if (spread > MAX_SPREAD_USD + 1e-9) return "spread_too_wide";
         double wd = w / 100.0;
-        if (wd < MIN_RANGE_FRAC * datr) return "range_too_narrow";
-        if (wd > MAX_RANGE_FRAC * datr) return "range_too_wide";
+        if (!Double.isNaN(datr)) {
+            if (wd < MIN_RANGE_FRAC * datr) return "range_too_narrow";
+            if (wd > MAX_RANGE_FRAC * datr) return "range_too_wide";
+        }
         Levels l = levels(hiC, loC);
         sides[0] = l.buyE > askC;
         sides[1] = l.sellE < bidC;
@@ -115,6 +120,10 @@ class SessionBreakout {
         double resultUsd001;    // P/L at 0.01 lot (approx $1 per $1)
         int candles;
         boolean manual;
+        String atrSrc = "";        // "MT5" (typed) or "PAXG"
+        boolean atrUnverified;     // manual range without MT5 ATR: filter not applied
+        double ratio = Double.NaN; // WIDTH / ATR
+        double paxgAtr = Double.NaN;
     }
 
     /**
@@ -126,12 +135,12 @@ class SessionBreakout {
      * @param nowUtc current time
      */
     static Day run(Strategy.Bars m5, Strategy.Bars h1, double spread, long nowUtc) {
-        return run(m5, h1, spread, nowUtc, null, 0, 0);
+        return run(m5, h1, spread, nowUtc, null, 0, 0, Double.NaN);
     }
 
     /** manualDate/manHiC/manLoC: range high/low typed by the user from their own MT5 (overrides data). */
     static Day run(Strategy.Bars m5, Strategy.Bars h1, double spread, long nowUtc,
-                   String manualDate, long manHiC, long manLoC) {
+                   String manualDate, long manHiC, long manLoC, double manAtr) {
         Day d = new Day();
         d.spread = spread;
         long nowS = toServer(nowUtc);
@@ -186,12 +195,30 @@ class SessionBreakout {
         }
 
         // step 3 data: ATR(14) SMA of D1 TR, last COMPLETED server day
-        d.datr = dailyAtr(h1, day);
-        if (Double.isNaN(d.datr)) {
-            d.state = "SKIPPED";
-            d.reason = "atr_not_available";
-            return d;
+        // ATR(14) on D1 = SMA of the last 14 TRs, last COMPLETED server day (shift 1).
+        d.paxgAtr = dailyAtr(h1, day);
+        boolean manAtrOk = manual && !Double.isNaN(manAtr) && manAtr > 0;
+        double atrForFilter;
+        if (manAtrOk) {                       // MT5 ATR typed by the user
+            d.datr = manAtr;
+            d.atrSrc = "MT5";
+            atrForFilter = manAtr;
+        } else if (manual) {                  // MT5 range but no MT5 ATR: never skip on a PAXG ATR
+            d.datr = d.paxgAtr;
+            d.atrSrc = "PAXG";
+            d.atrUnverified = true;
+            atrForFilter = Double.NaN;
+        } else {
+            d.datr = d.paxgAtr;
+            d.atrSrc = "PAXG";
+            atrForFilter = d.paxgAtr;
+            if (Double.isNaN(d.datr)) {
+                d.state = "SKIPPED";
+                d.reason = "atr_not_available";
+                return d;
+            }
         }
+        if (!Double.isNaN(d.datr) && d.datr > 0) d.ratio = (hi - lo) / 100.0 / d.datr;
 
         // bid / ask at 09:00 = close of the 08:55 candle
         if (last < 0) {
@@ -199,7 +226,7 @@ class SessionBreakout {
         }
         long bidC = cents(m5.c[last]), askC = bidC + spreadC;
         boolean[] sides = new boolean[2];
-        String skip = filters(hi, lo, d.datr, spread, bidC, askC, sides);
+        String skip = filters(hi, lo, atrForFilter, spread, bidC, askC, sides);
         if (skip != null) {
             d.state = "SKIPPED";
             d.reason = skip;
@@ -307,14 +334,19 @@ class SessionBreakout {
         return sum / DAILY_ATR_PERIOD;
     }
 
+    /** States worked out from PAXG prices, not from the broker: never shown as fact. */
+    static boolean approx(String st) {
+        return st.startsWith("ACTIVE") || st.startsWith("CLOSED") || "EXPIRED".equals(st);
+    }
+
     /** Khmer text for each state / skip reason. */
     static String stateKh(String st) {
         switch (st) {
             case "WAITING_RANGE": return "កំពុងវាស់ range (01:00–09:00 server)";
             case "SKIPPED": return "រំលងថ្ងៃនេះ";
             case "PENDING": return "ដាក់ BUY STOP + SELL STOP · រង់ចាំបំបែក";
-            case "ACTIVE_BUY": return "BUY បានចូល · លុប SELL STOP ចោល";
-            case "ACTIVE_SELL": return "SELL បានចូល · លុប BUY STOP ចោល";
+            case "ACTIVE_BUY": return "ប្រហែល BUY បានចូល · ពិនិត្យ MT5 ហើយលុប SELL STOP";
+            case "ACTIVE_SELL": return "ប្រហែល SELL បានចូល · ពិនិត្យ MT5 ហើយលុប BUY STOP";
             case "CLOSED_TP": return "បិទនៅ TP ✅";
             case "CLOSED_SL": return "បិទនៅ SL ❌";
             case "CLOSED_TIME": return "បិទម៉ោង 22:00 server";
