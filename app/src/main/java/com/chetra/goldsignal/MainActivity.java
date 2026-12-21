@@ -337,6 +337,55 @@ public class MainActivity extends Activity {
             sbCl.setMargins(dp(2), dp(3), dp(2), dp(3));
             sbCr.addView(sbB, sbCl);
         }
+        // range typed from the user's own MT5 (H1 candles 01:00-08:00 server: highest high / lowest low)
+        root.addView(text("Range ពី MT5 របស់អ្នក (ត្រឹមត្រូវជាង): មើលទៀន H1 ម៉ោង 01:00–08:00 server · "
+                + "High ខ្ពស់បំផុត និង Low ទាបបំផុត", 12, MUTED, false));
+        LinearLayout mRow = new LinearLayout(this);
+        mRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(mRow);
+        final EditText eHi = new EditText(this), eLo = new EditText(this);
+        for (EditText e : new EditText[]{eHi, eLo}) {
+            e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            e.setTextColor(Color.WHITE);
+            e.setTextSize(16);
+            e.setSingleLine(true);
+            e.setHintTextColor(Color.parseColor("#666666"));
+        }
+        eHi.setHint("Range High");
+        eLo.setHint("Range Low");
+        mRow.addView(eHi, new LinearLayout.LayoutParams(0, -2, 1));
+        mRow.addView(eLo, new LinearLayout.LayoutParams(0, -2, 1));
+        Button bCalc = button("គណនា", GOLD, Color.BLACK);
+        bCalc.setTextSize(13);
+        bCalc.setOnClickListener(v -> {
+            try {
+                long hiC = SessionBreakout.cents(Double.parseDouble(eHi.getText().toString().trim()));
+                long loC = SessionBreakout.cents(Double.parseDouble(eLo.getText().toString().trim()));
+                if (hiC <= loC) throw new IllegalArgumentException();
+                long nowS = SessionBreakout.toServer(System.currentTimeMillis());
+                java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                df.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                SignalService.prefs(this).edit().putString("sb_mdate", df.format(new java.util.Date(nowS)))
+                        .putLong("sb_mhi", hiC).putLong("sb_mlo", loC).putLong("sb_ms", 0)
+                        .putString("sb_notified", "").apply();
+                SessionBreakout.Levels l = SessionBreakout.levels(hiC, loC);
+                new android.app.AlertDialog.Builder(this).setTitle("6 Session v3 · ថ្ងៃនេះ")
+                        .setMessage("Width " + SessionBreakout.p(l.widthC) + "\n\n"
+                                + "BUY STOP " + SessionBreakout.p(l.buyE) + "\nSL " + SessionBreakout.p(l.buySL)
+                                + "\nTP " + SessionBreakout.p(l.buyTP) + "\n\nSELL STOP " + SessionBreakout.p(l.sellE)
+                                + "\nSL " + SessionBreakout.p(l.sellSL) + "\nTP " + SessionBreakout.p(l.sellTP)
+                                + "\n\nApp នឹងពិនិត្យ filter ATR / spread និងចំហៀងដែលបំបែករួច ក្នុង ១ នាទី")
+                        .setPositiveButton("OK", null).show();
+                new Thread(() -> {
+                    SignalService.sessionBreakout(getApplicationContext());
+                    ui.post(this::render);
+                }).start();
+            } catch (Exception ex) {
+                Toast.makeText(this, "វាយ High និង Low ឱ្យត្រូវ (High > Low)", Toast.LENGTH_LONG).show();
+            }
+        });
+        mRow.addView(bCalc, new LinearLayout.LayoutParams(dp(90), dp(48)));
+
         LinearLayout sbRow = new LinearLayout(this);
         root.addView(sbRow);
         sbRow.addView(field("Spread XAUUSD $", "sb_spread", 0.40f), new LinearLayout.LayoutParams(0, -2, 1));

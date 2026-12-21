@@ -289,14 +289,16 @@ public class SignalService extends Service {
             for (int i = 0; i < m5.n; i++) {
                 s5.o[i] = m5.o[i] + off; s5.h[i] = m5.h[i] + off; s5.l[i] = m5.l[i] + off; s5.c[i] = m5.c[i] + off;
             }
-            SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now);
+            SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now,
+                    p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0));
             SharedPreferences.Editor ed = p.edit()
                     .putString("sb_date", d.date).putString("sb_state", d.state).putString("sb_reason", d.reason)
                     .putLong("sb_hi", d.hiC).putLong("sb_lo", d.loC).putInt("sb_cnt", d.candles)
                     .putFloat("sb_datr", (float) (Double.isNaN(d.datr) ? -1 : d.datr))
                     .putBoolean("sb_buyOn", d.buyOn).putBoolean("sb_sellOn", d.sellOn)
                     .putString("sb_trig", d.triggerTime).putString("sb_closeT", d.closeTime)
-                    .putFloat("sb_result", (float) d.resultUsd001).putString("sb_src", src)
+                    .putFloat("sb_result", (float) d.resultUsd001)
+                    .putString("sb_src", d.manual ? "Range ពី MT5 (វាយដោយដៃ)" : "PAXG + " + src)
                     .putString("sb_err", "");
             if (d.lv != null) {
                 ed.putLong("sb_bE", d.lv.buyE).putLong("sb_bSL", d.lv.buySL).putLong("sb_bTP", d.lv.buyTP)

@@ -114,6 +114,7 @@ class SessionBreakout {
         long closeC;
         double resultUsd001;    // P/L at 0.01 lot (approx $1 per $1)
         int candles;
+        boolean manual;
     }
 
     /**
@@ -125,6 +126,12 @@ class SessionBreakout {
      * @param nowUtc current time
      */
     static Day run(Strategy.Bars m5, Strategy.Bars h1, double spread, long nowUtc) {
+        return run(m5, h1, spread, nowUtc, null, 0, 0);
+    }
+
+    /** manualDate/manHiC/manLoC: range high/low typed by the user from their own MT5 (overrides data). */
+    static Day run(Strategy.Bars m5, Strategy.Bars h1, double spread, long nowUtc,
+                   String manualDate, long manHiC, long manLoC) {
         Day d = new Day();
         d.spread = spread;
         long nowS = toServer(nowUtc);
@@ -156,8 +163,14 @@ class SessionBreakout {
                 last = i;
             }
         }
+        boolean manual = manualDate != null && manualDate.equals(d.date) && manHiC > manLoC;
+        if (manual) {
+            hi = manHiC;
+            lo = manLoC;
+            d.manual = true;
+        }
         d.candles = cnt;
-        if (cnt > 0) {
+        if (cnt > 0 || manual) {
             d.hiC = hi;
             d.loC = lo;
         }
@@ -166,7 +179,7 @@ class SessionBreakout {
             d.state = "WAITING_RANGE";
             return d;
         }
-        if (cnt < MIN_RANGE_CANDLES) {
+        if (cnt < MIN_RANGE_CANDLES && !manual) {
             d.state = "SKIPPED";
             d.reason = "range_not_available";
             return d;
@@ -181,6 +194,9 @@ class SessionBreakout {
         }
 
         // bid / ask at 09:00 = close of the 08:55 candle
+        if (last < 0) {
+            for (int i = 0; i < m5.n - 1; i++) if (toServer(m5.t[i]) < re) last = i;
+        }
         long bidC = cents(m5.c[last]), askC = bidC + spreadC;
         boolean[] sides = new boolean[2];
         String skip = filters(hi, lo, d.datr, spread, bidC, askC, sides);
