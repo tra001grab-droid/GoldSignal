@@ -48,7 +48,7 @@ public class Overlay {
     private TextView tTitle, tSym, tSignal, tLevels, tInfo, tTimer, tCompact;
     private TextView tLotL, tLot, tNote;
     private LinearLayout table, picker, rowCopy;
-    private TextView cSL, cTP, tShot, tAna;
+    private TextView cSL, cTP, tShot, tAna, tSBo;
     private String copySL = "", copyTP = "", lastSigKey = "init";
     private final TextView[] cellL = new TextView[6], cellV = new TextView[6];
     private GradientDrawable bg;
@@ -237,6 +237,9 @@ public class Overlay {
         tAna = tv("", 12, Color.WHITE, true);
         tAna.setVisibility(View.GONE);
         body.addView(tAna);
+        tSBo = tv("", 11, GOLD, false);
+        tSBo.setVisibility(View.GONE);
+        body.addView(tSBo);
 
         // compact: SL / TP chips, tap to copy
         rowCopy = new LinearLayout(ctx);
@@ -431,6 +434,7 @@ public class Overlay {
         size(cSL, 13 * k);
         size(tShot, 13 * k);
         size(tAna, 12 * k);
+        size(tSBo, 11 * k);
         size(cTP, 13 * k);
         size(tLotL, 11 * k);
         size(tLot, 34 * k);
@@ -500,6 +504,18 @@ public class Overlay {
             }
         } else {
             tAna.setVisibility(View.GONE);
+        }
+        // 6 Session Breakout v3 line (XAUUSD only)
+        String sbs = prefs.getString("sb_state", "");
+        if ("XAUUSD".equals(sym) && prefs.getBoolean("f_sb", true) && !sbs.isEmpty()) {
+            String t = "6 Session v3: " + sbs;
+            if ("SKIPPED".equals(sbs)) t += " (" + SessionBreakout.reasonKh(prefs.getString("sb_reason", "")) + ")";
+            String od = SignalService.sbOrders(prefs);
+            if (!od.isEmpty() && !"WAITING_RANGE".equals(sbs) && !"SKIPPED".equals(sbs)) t += "\n" + od;
+            tSBo.setText(t);
+            tSBo.setVisibility(View.VISIBLE);
+        } else {
+            tSBo.setVisibility(View.GONE);
         }
         boolean showCopy = sig != 0 || (ana && prefs.getInt("an_sig", 0) != 0);
         rowCopy.setVisibility(showCopy ? View.VISIBLE : View.GONE);

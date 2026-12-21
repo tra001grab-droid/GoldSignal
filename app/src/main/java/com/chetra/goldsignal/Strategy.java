@@ -50,7 +50,7 @@ public class Strategy {
 
     /** Candles for a symbol from Binance or Yahoo. M15 is cached for 60 s. */
     static Bars fetch(Syms.Info s, String interval, int limit) throws Exception {
-        String key = s.ticker + interval;
+        String key = s.ticker + interval + limit;
         if (!"5m".equals(interval)) {
             synchronized (cache) {
                 Object[] c = cache.get(key);

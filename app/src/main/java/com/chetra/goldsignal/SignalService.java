@@ -52,6 +52,7 @@ public class SignalService extends Service {
             check(SignalService.this);
             scanAll(SignalService.this);
             scanFormulas(SignalService.this);
+            sessionBreakout(SignalService.this);
             handler.postDelayed(this,
                     Syms.get(prefs(SignalService.this).getString("sym", "XAUUSD")).yahoo ? 20_000 : INTERVAL_MS);
         }
@@ -257,6 +258,103 @@ public class SignalService extends Service {
                 }
             }
         }
+    }
+
+    /** Formula 6: XAUUSD v3 Session Breakout (spec v3.00), updated once a minute. */
+    static void sessionBreakout(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("f_sb", true)) return;
+        long now = System.currentTimeMillis();
+        if (now - p.getLong("sb_ms", 0) < 60_000) return;
+        p.edit().putLong("sb_ms", now).apply();
+        try {
+            Syms.Info si = Syms.get("XAUUSD");
+            Strategy.Bars m5 = Strategy.fetch(si, "5m", 400);
+            Strategy.Bars h1 = Strategy.fetch(si, "1h", 600);
+            // PAXG -> MT5 gold price level: user calibration, else live spot gap
+            String src;
+            double off;
+            if (p.contains("off_XAUUSD")) { off = p.getFloat("off_XAUUSD", 0); src = "កែតម្រូវដោយដៃ"; }
+            else if (p.contains("aoff_XAUUSD")) { off = p.getFloat("aoff_XAUUSD", 0); src = "តម្លៃ spot"; }
+            else {
+                try {
+                    off = Strategy.fetchSpot("XAU") - m5.c[m5.n - 1];
+                    p.edit().putFloat("aoff_XAUUSD", (float) off).apply();
+                    src = "តម្លៃ spot";
+                } catch (Exception e) { off = 0; src = "PAXG (មិនទាន់កែតម្រូវ)"; }
+            }
+            Strategy.Bars s5 = new Strategy.Bars();
+            s5.n = m5.n; s5.t = m5.t;
+            s5.o = new double[m5.n]; s5.h = new double[m5.n]; s5.l = new double[m5.n]; s5.c = new double[m5.n];
+            for (int i = 0; i < m5.n; i++) {
+                s5.o[i] = m5.o[i] + off; s5.h[i] = m5.h[i] + off; s5.l[i] = m5.l[i] + off; s5.c[i] = m5.c[i] + off;
+            }
+            SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now);
+            SharedPreferences.Editor ed = p.edit()
+                    .putString("sb_date", d.date).putString("sb_state", d.state).putString("sb_reason", d.reason)
+                    .putLong("sb_hi", d.hiC).putLong("sb_lo", d.loC).putInt("sb_cnt", d.candles)
+                    .putFloat("sb_datr", (float) (Double.isNaN(d.datr) ? -1 : d.datr))
+                    .putBoolean("sb_buyOn", d.buyOn).putBoolean("sb_sellOn", d.sellOn)
+                    .putString("sb_trig", d.triggerTime).putString("sb_closeT", d.closeTime)
+                    .putFloat("sb_result", (float) d.resultUsd001).putString("sb_src", src)
+                    .putString("sb_err", "");
+            if (d.lv != null) {
+                ed.putLong("sb_bE", d.lv.buyE).putLong("sb_bSL", d.lv.buySL).putLong("sb_bTP", d.lv.buyTP)
+                        .putLong("sb_sE", d.lv.sellE).putLong("sb_sSL", d.lv.sellSL).putLong("sb_sTP", d.lv.sellTP);
+            }
+            ed.apply();
+            String key = d.date + d.state;
+            if (!key.equals(p.getString("sb_notified", "")) && !"WAITING_RANGE".equals(d.state)) {
+                p.edit().putString("sb_notified", key).apply();
+                if (!"SKIPPED".equals(d.state) || !"weekend".equals(d.reason)) notifySB(c, d);
+            }
+        } catch (Exception e) {
+            p.edit().putString("sb_err", e.getClass().getSimpleName()).apply();
+        }
+    }
+
+    static String sbOrders(SharedPreferences p) {
+        StringBuilder sb = new StringBuilder();
+        if (p.getBoolean("sb_buyOn", false))
+            sb.append("BUY STOP ").append(SessionBreakout.p(p.getLong("sb_bE", 0)))
+                    .append(" · SL ").append(SessionBreakout.p(p.getLong("sb_bSL", 0)))
+                    .append(" · TP ").append(SessionBreakout.p(p.getLong("sb_bTP", 0)));
+        if (p.getBoolean("sb_sellOn", false)) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append("SELL STOP ").append(SessionBreakout.p(p.getLong("sb_sE", 0)))
+                    .append(" · SL ").append(SessionBreakout.p(p.getLong("sb_sSL", 0)))
+                    .append(" · TP ").append(SessionBreakout.p(p.getLong("sb_sTP", 0)));
+        }
+        return sb.toString();
+    }
+
+    private static void notifySB(Context c, SessionBreakout.Day d) {
+        createChannels(c);
+        SharedPreferences p = prefs(c);
+        String title = "XAUUSD 6 Session v3 · " + SessionBreakout.stateKh(d.state);
+        String text;
+        switch (d.state) {
+            case "PENDING": text = "ដាក់ order រង់ចាំក្នុង MT5 (Lot 0.01):\n" + sbOrders(p)
+                    + "\nលុបចោលបើមិនទាន់ចូលមុន 15:00 server"; break;
+            case "ACTIVE_BUY": text = "BUY ចូលនៅ " + d.triggerTime + " server · ត្រូវលុប SELL STOP ចោលភ្លាម"; break;
+            case "ACTIVE_SELL": text = "SELL ចូលនៅ " + d.triggerTime + " server · ត្រូវលុប BUY STOP ចោលភ្លាម"; break;
+            case "SKIPPED": text = "មូលហេតុ: " + SessionBreakout.reasonKh(d.reason); break;
+            case "EXPIRED": text = "លុប BUY STOP / SELL STOP ដែលនៅសល់ក្នុង MT5"; break;
+            case "CLOSED_TIME": text = "បិទ trade ដែលនៅបើកភ្លាម (22:00 server) · ប្រហែល "
+                    + String.format(Locale.US, "%+.2f", d.resultUsd001) + " $ នៅ 0.01 lot"; break;
+            default: text = String.format(Locale.US, "លទ្ធផលប្រហែល %+.2f $ នៅ 0.01 lot", d.resultUsd001);
+        }
+        int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", "XAUUSD").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent open = PendingIntent.getActivity(c, 990, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH_SIGNAL) : new Notification.Builder(c);
+        Notification n = b.setContentTitle(title).setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
+                .setPriority(Notification.PRIORITY_HIGH).build();
+        ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).notify(990, n);
+        if (d.state.equals("PENDING") || d.state.startsWith("ACTIVE") || d.state.equals("CLOSED_TIME")) alert(c);
     }
 
     /** "1 London BUY · 2 Trend — ..." for the shown symbol, or "" if formulas don't apply. */
