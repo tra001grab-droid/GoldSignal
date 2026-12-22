@@ -268,6 +268,7 @@ class Formulas {
         String[] nm = {"M15", "H1", "ST", "H4", "RSI"};
         StringBuilder sb = new StringBuilder();
         for (int q = 0; q < 5; q++) sb.append(q > 0 ? " " : "").append(nm[q]).append(v[q] > 0 ? "↑" : v[q] < 0 ? "↓" : "–");
+        sb.append(String.format(java.util.Locale.US, " %.0f", rs));   // RSI value, e.g. "RSI↓ 38"
         r.kind = sb.toString();
         return r;
     }
