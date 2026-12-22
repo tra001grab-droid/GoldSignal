@@ -230,8 +230,18 @@ public class Overlay {
         rowC2.setGravity(Gravity.CENTER_VERTICAL);
         rowC2.addView(tCompact, new LinearLayout.LayoutParams(0, -2, 1));
         tShot = copyChip(GOLD);
-        tShot.setText("📷 វិភាគ");
+        tShot.setText(prefs.getBoolean("an_auto", true) ? "🔄 Auto" : "📷 វិភាគ");
         tShot.setOnClickListener(v -> analyzeNow());
+        // press and hold 📷: switch automatic analysis on / off
+        tShot.setOnLongClickListener(v -> {
+            boolean on = !prefs.getBoolean("an_auto", true);
+            prefs.edit().putBoolean("an_auto", on).apply();
+            android.widget.Toast.makeText(ctx, on ? "វិភាគស្វ័យប្រវត្តិ: បើក (រៀងរាល់ ១ នាទី)"
+                    : "វិភាគស្វ័យប្រវត្តិ: បិទ", android.widget.Toast.LENGTH_SHORT).show();
+            tShot.setText(on ? "🔄 Auto" : "📷 វិភាគ");
+            if (on) analyzeNow();
+            return true;
+        });
         rowC2.addView(tShot, new LinearLayout.LayoutParams(-2, -2));
         body.addView(rowC2);
         tAna = tv("", 12, Color.WHITE, true);
@@ -381,7 +391,13 @@ public class Overlay {
     }
 
     /** 📷: analyse the shown symbol right now and show BUY / SELL / wait for 3 minutes. */
+    private volatile boolean anaBusy;
+    private long anaLast;
+
     private void analyzeNow() {
+        if (anaBusy) return;
+        anaBusy = true;
+        anaLast = System.currentTimeMillis();
         final String asym = prefs.getString("sym", "XAUUSD");
         tShot.setText("⏳ …");
         new Thread(() -> {
@@ -395,15 +411,17 @@ public class Overlay {
                         .putString("an_note", r.note)
                         .putFloat("an_sld", (float) r.slDist)
                         .putFloat("an_tpd", (float) r.tpDist)
-                        .putLong("an_until", System.currentTimeMillis() + 180_000)
+                        .putLong("an_until", System.currentTimeMillis()
+                                + (prefs.getBoolean("an_auto", true) ? 600_000 : 180_000))
                         .apply();
             } catch (Exception e) {
                 msg = "វិភាគមិនបាន: " + e.getClass().getSimpleName();
             }
             final String m = msg;
             main.post(() -> {
-                tShot.setText("📷 វិភាគ");
-                if (m != null) android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show();
+                anaBusy = false;
+                tShot.setText(prefs.getBoolean("an_auto", true) ? "🔄 Auto" : "📷 វិភាគ");
+                if (m != null && !prefs.getBoolean("an_auto", true)) android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show();
                 render();
                 if (attached) wm.updateViewLayout(root, lp);
             });
@@ -452,6 +470,11 @@ public class Overlay {
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
+        // automatic 📷: every minute, and right away when the symbol changes
+        if (prefs.getBoolean("an_auto", true) && !anaBusy
+                && (System.currentTimeMillis() - anaLast > 60_000
+                    || (!sym.equals(prefs.getString("an_sym", "")) && System.currentTimeMillis() - anaLast > 10_000)))
+            analyzeNow();
         String err = prefs.getString("error", "");
         int sig = prefs.getInt("signal", 0);
         float price = prefs.getFloat("price", 0);
