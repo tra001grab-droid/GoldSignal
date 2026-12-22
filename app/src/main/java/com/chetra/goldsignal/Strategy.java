@@ -43,6 +43,7 @@ public class Strategy {
         boolean marketOpen;
         String sym = "XAUUSD";
         String formula;        // null = V3, else f1..f4
+        String note = "";      // 📷 warning (overstretched)
     }
 
     // ---------------- data ----------------

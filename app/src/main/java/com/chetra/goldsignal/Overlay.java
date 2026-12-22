@@ -392,6 +392,7 @@ public class Overlay {
                         .putInt("an_sig", r.signal)
                         .putInt("an_sum", r.trend)
                         .putString("an_txt", r.kind)
+                        .putString("an_note", r.note)
                         .putFloat("an_sld", (float) r.slDist)
                         .putFloat("an_tpd", (float) r.tpDist)
                         .putLong("an_until", System.currentTimeMillis() + 180_000)
@@ -491,9 +492,10 @@ public class Overlay {
                 && prefs.getString("an_sym", "").equals(sym);
         if (ana) {
             int as = prefs.getInt("an_sig", 0), sum = prefs.getInt("an_sum", 0);
-            tAna.setText("📷 " + sym + ": " + (as > 0 ? "BUY" : as < 0 ? "SELL" : "រង់ចាំ")
+            String note = prefs.getString("an_note", "");
+            tAna.setText("📷 " + sym + ": " + (!note.isEmpty() ? note : as > 0 ? "BUY" : as < 0 ? "SELL" : "រង់ចាំ")
                     + " (" + (sum > 0 ? "+" : "") + sum + "/5) · " + prefs.getString("an_txt", ""));
-            tAna.setTextColor(as > 0 ? GREEN : as < 0 ? RED : Color.WHITE);
+            tAna.setTextColor(!note.isEmpty() ? GOLD : as > 0 ? GREEN : as < 0 ? RED : Color.WHITE);
             tAna.setVisibility(View.VISIBLE);
             if (sig == 0 && as != 0) {
                 double[] apv = Strategy.prices(prefs, sym, as, prefs.getFloat("an_sld", 0), prefs.getFloat("an_tpd", 0));

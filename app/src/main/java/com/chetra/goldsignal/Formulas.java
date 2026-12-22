@@ -251,6 +251,14 @@ class Formulas {
         int sum = 0;
         for (int x : v) sum += x;
         r.signal = sum >= 3 ? 1 : sum <= -3 ? -1 : 0;
+        // overstretched: don't chase a move that has already run too far
+        if (r.signal < 0 && rs < 30) {
+            r.signal = 0;
+            r.note = String.format(java.util.Locale.US, "⚠ ធ្លាក់ខ្លាំងពេកហើយ (RSI %.0f) រង់ចាំលោតឡើងសិន", rs);
+        } else if (r.signal > 0 && rs > 70) {
+            r.signal = 0;
+            r.note = String.format(java.util.Locale.US, "⚠ ឡើងខ្លាំងពេកហើយ (RSI %.0f) រង់ចាំធ្លាក់ចុះសិន", rs);
+        }
         r.trend = sum;
         r.rsi = rs;
         double a = Strategy.atr(h1, 14)[i];
