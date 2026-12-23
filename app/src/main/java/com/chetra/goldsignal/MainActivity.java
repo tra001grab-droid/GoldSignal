@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private TextView tVol, tCal;
     private final Button[] fBtns = new Button[7];
     private TextView tSB, tLv, tLvTitle;
+    private EditText eHi, eLo, eAtr;
     private Button bPin;
     private TextView tForm;
     private Button bTf;
@@ -391,7 +392,9 @@ public class MainActivity extends Activity {
         LinearLayout mRow = new LinearLayout(this);
         mRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         root.addView(mRow);
-        final EditText eHi = new EditText(this), eLo = new EditText(this), eAtr = new EditText(this);
+        eHi = new EditText(this);
+        eLo = new EditText(this);
+        eAtr = new EditText(this);
         for (EditText e : new EditText[]{eHi, eLo, eAtr}) {
             e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
             e.setTextColor(Color.WHITE);
@@ -445,6 +448,20 @@ public class MainActivity extends Activity {
             }
         });
         mRow.addView(bCalc, new LinearLayout.LayoutParams(dp(90), dp(48)));
+        // fill the three boxes with the app's own estimates (PAXG + spot gap), then check them in MT5
+        Button bFill = button("📥 យកលេខប្រហាក់ប្រហែលពី app (ពិនិត្យជាមួយ MT5 សិន)", Color.parseColor("#2A2A2A"), GOLD);
+        bFill.setTextSize(12);
+        bFill.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            if (sp.getInt("sb_cnt", 0) > 0) {
+                eHi.setText(SessionBreakout.p(sp.getLong("sb_hi", 0)));
+                eLo.setText(SessionBreakout.p(sp.getLong("sb_lo", 0)));
+            }
+            float pa = sp.getFloat("sb_paxgatr", -1);
+            if (pa > 0) eAtr.setText(String.format(Locale.US, "%.2f", pa));
+            Toast.makeText(this, "នេះជាលេខប្រហាក់ប្រហែល · កែឱ្យដូច MT5 រួចចុច «គណនា»", Toast.LENGTH_LONG).show();
+        });
+        root.addView(bFill, new LinearLayout.LayoutParams(-1, dp(46)));
 
         LinearLayout sbRow = new LinearLayout(this);
         root.addView(sbRow);
@@ -597,6 +614,9 @@ public class MainActivity extends Activity {
             sb.append("\nRange ").append(SessionBreakout.p(p.getLong("sb_hi", 0))).append(" – ")
                     .append(SessionBreakout.p(p.getLong("sb_lo", 0))).append(" (").append(p.getInt("sb_cnt", 0)).append(" ទៀន M5)");
         float atr = p.getFloat("sb_datr", -1);
+        if (atr <= 0 && p.getFloat("sb_paxgatr", -1) > 0) {
+            sb.append(String.format(Locale.US, "\nATR D1 ≈%.2f (PAXG ប្រហាក់ប្រហែល)", p.getFloat("sb_paxgatr", -1)));
+        }
         if (atr > 0) sb.append(String.format(Locale.US, "\nATR D1 %.2f (%s)", atr, p.getString("sb_atrsrc", "")));
         float ratio = p.getFloat("sb_ratio", -1);
         if (ratio > 0) sb.append(String.format(Locale.US, " · WIDTH/ATR = %.3f (0.150–0.700)", ratio));
@@ -819,6 +839,12 @@ public class MainActivity extends Activity {
         }
         tForm.setText(fsb.toString().trim());
         tSB.setText(sbText(p));
+        if (p.getInt("sb_cnt", 0) > 0) {
+            eHi.setHint("High ≈" + SessionBreakout.p(p.getLong("sb_hi", 0)));
+            eLo.setHint("Low ≈" + SessionBreakout.p(p.getLong("sb_lo", 0)));
+        }
+        float paH = p.getFloat("sb_paxgatr", -1);
+        if (paH > 0) eAtr.setHint(String.format(Locale.US, "ATR ≈%.2f", paH));
         boolean pinOn = p.getBoolean("pin_on", true);
         bPin.setText((pinOn ? "✓ " : "") + "🕯 រោទ៍ទៀនច្រានចោល (pin bar) M15 / H1: " + (pinOn ? "បើក" : "បិទ"));
         bPin.setTextColor(pinOn ? GOLD : MUTED);

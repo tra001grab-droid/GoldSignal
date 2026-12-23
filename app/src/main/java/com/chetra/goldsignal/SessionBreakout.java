@@ -186,6 +186,7 @@ class SessionBreakout {
         d.nowBidC = cents(m5.c[m5.n - 1]);
         if (nowS < re) {
             d.state = "WAITING_RANGE";
+            d.paxgAtr = dailyAtr(h1, day);      // shown as an estimate while waiting
             return d;
         }
         if (cnt < MIN_RANGE_CANDLES && !manual) {
