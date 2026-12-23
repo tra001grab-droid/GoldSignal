@@ -543,6 +543,12 @@ public class Overlay {
         } else {
             tSBo.setVisibility(View.GONE);
         }
+        String lvs = prefs.getString("lv_" + sym, "");
+        if (!lvs.isEmpty()) {
+            String cur = tSBo.getVisibility() == View.VISIBLE ? tSBo.getText().toString() + "\n" : "";
+            tSBo.setText(cur + "🔔 " + lvs);
+            tSBo.setVisibility(View.VISIBLE);
+        }
         boolean showCopy = sig != 0 || (ana && prefs.getInt("an_sig", 0) != 0);
         rowCopy.setVisibility(showCopy ? View.VISIBLE : View.GONE);
         String sigText = sig > 0 ? "BUY" : sig < 0 ? "SELL" : "រង់ចាំ";

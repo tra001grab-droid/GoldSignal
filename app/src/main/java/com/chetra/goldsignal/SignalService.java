@@ -53,6 +53,7 @@ public class SignalService extends Service {
             scanAll(SignalService.this);
             scanFormulas(SignalService.this);
             sessionBreakout(SignalService.this);
+            Alerts.scanPins(SignalService.this);
             handler.postDelayed(this,
                     Syms.get(prefs(SignalService.this).getString("sym", "XAUUSD")).yahoo ? 20_000 : INTERVAL_MS);
         }
@@ -162,6 +163,7 @@ public class SignalService extends Service {
         try {
             Strategy.Result r = Strategy.evaluate(sym, true);
             String blocked = process(c, r);
+            Alerts.checkLevels(c, sym, r.price);
             // gold / silver: learn the gap between our data and the real spot price (once a minute)
             if (("XAUUSD".equals(sym) || "XAGUSD".equals(sym))
                     && System.currentTimeMillis() - p.getLong("spotMs_" + sym, 0) > 60_000) {
@@ -398,6 +400,7 @@ public class SignalService extends Service {
             try {
                 Strategy.Result r = Strategy.evaluate(sym, true);
                 process(c, r);
+                Alerts.checkLevels(c, sym, r.price);
                 p.edit().putString("scan_" + sym, scanText(r)).apply();
             } catch (Exception e) {
                 p.edit().putString("scan_" + sym,

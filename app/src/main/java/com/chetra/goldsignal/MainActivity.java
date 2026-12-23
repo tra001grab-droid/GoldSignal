@@ -40,7 +40,8 @@ public class MainActivity extends Activity {
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
     private final Button[] fBtns = new Button[7];
-    private TextView tSB;
+    private TextView tSB, tLv, tLvTitle;
+    private Button bPin;
     private TextView tForm;
     private Button bTf;
     private final Button[] watchBtns = new Button[Syms.names().length];
@@ -302,6 +303,52 @@ public class MainActivity extends Activity {
         tForm.setLineSpacing(0, 1.3f);
         tForm.setPadding(0, dp(4), 0, 0);
         root.addView(tForm);
+
+        // ---- alerts: pin bar + price levels ----
+        TextView alT = text("🔔 ការជូនដំណឹង (មិនមែនសញ្ញា backtest)", 15, GOLD, true);
+        alT.setPadding(0, dp(16), 0, dp(2));
+        root.addView(alT);
+        bPin = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bPin.setTextSize(13);
+        bPin.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("pin_on", !sp.getBoolean("pin_on", true)).apply();
+            render();
+        });
+        root.addView(bPin, new LinearLayout.LayoutParams(-1, dp(48)));
+        tLvTitle = text("", 13, Color.WHITE, true);
+        tLvTitle.setPadding(0, dp(8), 0, 0);
+        root.addView(tLvTitle);
+        LinearLayout lvRow = new LinearLayout(this);
+        lvRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(lvRow);
+        final EditText eLv = new EditText(this);
+        eLv.setInputType(InputType.TYPE_CLASS_TEXT);
+        eLv.setTextColor(Color.WHITE);
+        eLv.setTextSize(16);
+        eLv.setSingleLine(true);
+        eLv.setHint("ឧ. 3600, 3610");
+        eLv.setHintTextColor(Color.parseColor("#666666"));
+        lvRow.addView(eLv, new LinearLayout.LayoutParams(0, -2, 1));
+        Button bLv = button("រក្សាទុក", GOLD, Color.BLACK);
+        bLv.setTextSize(13);
+        bLv.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            String lsym = sp.getString("sym", "XAUUSD");
+            java.util.ArrayList<Double> lv = new java.util.ArrayList<>();
+            for (String part : eLv.getText().toString().split("[,\\s]+")) {
+                try { if (!part.isEmpty()) lv.add(Double.parseDouble(part)); } catch (Exception ignored) {}
+            }
+            Alerts.saveLevels(sp, lsym, lv);
+            eLv.setText("");
+            Toast.makeText(this, lv.isEmpty() ? lsym + ": លុបកម្រិតទាំងអស់" : lsym + ": រក្សាទុក " + lv.size() + " កម្រិត",
+                    Toast.LENGTH_SHORT).show();
+            render();
+        });
+        lvRow.addView(bLv, new LinearLayout.LayoutParams(dp(100), dp(48)));
+        tLv = text("", 12, MUTED, false);
+        tLv.setLineSpacing(0, 1.3f);
+        root.addView(tLv);
 
         // ---- 6 XAUUSD v3 Session Breakout ----
         TextView sbT = text("6 · XAUUSD Session Breakout v3", 15, GOLD, true);
@@ -772,6 +819,21 @@ public class MainActivity extends Activity {
         }
         tForm.setText(fsb.toString().trim());
         tSB.setText(sbText(p));
+        boolean pinOn = p.getBoolean("pin_on", true);
+        bPin.setText((pinOn ? "✓ " : "") + "🕯 រោទ៍ទៀនច្រានចោល (pin bar) M15 / H1: " + (pinOn ? "បើក" : "បិទ"));
+        bPin.setTextColor(pinOn ? GOLD : MUTED);
+        String lvSym = p.getString("sym", "XAUUSD");
+        tLvTitle.setText("🔔 រោទ៍ពេលតម្លៃ " + lvSym + " ប៉ះកម្រិត (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
+        StringBuilder lsb = new StringBuilder();
+        for (String ls : Syms.names()) {
+            String lvs = p.getString("lv_" + ls, "");
+            if (!lvs.isEmpty()) lsb.append(ls).append(": ").append(lvs).append("\n");
+        }
+        for (String ls : Syms.names()) {
+            String pl = p.getString("pinLast_" + ls, "");
+            if (!pl.isEmpty()) lsb.append("🕯 ").append(ls).append(" ").append(pl).append("\n");
+        }
+        tLv.setText(lsb.length() == 0 ? "មិនទាន់មានកម្រិតរោទ៍" : lsb.toString().trim());
         String csym = p.getString("sym", "XAUUSD");
         tCal.setText(p.contains("off_" + csym)
                 ? String.format(Locale.US, "%s: កែតម្រូវរួច (ខុសគ្នា %s) · កែម្តងទៀតរៀងរាល់ថ្ងៃ", csym,
