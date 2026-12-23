@@ -175,7 +175,7 @@ public class SignalService extends Service {
                 } catch (Exception ignored) {
                 }
             }
-            if (r.signal != 0 && Formulas.supports(sym) && !p.getBoolean("f_v3", true)) r.signal = 0;
+            r.signal = 0;   // V3 M5 removed: only formulas 1-6 give signals
             String showKind = "V3";
             if (r.signal == 0 && Formulas.supports(sym)) {
                 long nowF = System.currentTimeMillis();
@@ -423,7 +423,7 @@ public class SignalService extends Service {
         int lastSide = p.getInt("lastSide_" + sym, 0);
         long lastMs = p.getLong("lastSigMs_" + sym, 0);
         // V3 can be switched off for XAUUSD / EURUSD
-        if (r.formula == null && Formulas.supports(sym) && !p.getBoolean("f_v3", true)) return blocked;
+        if (r.formula == null) return blocked;   // V3 M5 removed: never notifies
         if (r.formula == null && r.signal != 0 && r.signal == -lastSide && nowMs - lastMs < 30 * 60_000L) {
             long mins = (nowMs - lastMs) / 60_000L;
             blocked = String.format(Locale.US, "បិទសញ្ញា %s ព្រោះ %s ទើបចេញ %d នាទីមុន (ទីផ្សាររេ)",

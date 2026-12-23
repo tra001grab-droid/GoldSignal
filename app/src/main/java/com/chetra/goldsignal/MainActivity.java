@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     private TextView tStatus, tSignal, tLevels, tPrice, tStats, tHistory;
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
-    private final Button[] fBtns = new Button[7];
+    private final Button[] fBtns = new Button[6];
     private TextView tSB, tLv, tLvTitle;
     private EditText eHi, eLo, eAtr;
     private Button bPin;
@@ -262,8 +262,8 @@ public class MainActivity extends Activity {
         TextView fTitle = text("រូបមន្ត (គ្រប់និមិត្តសញ្ញា · ចុចដើម្បីបើក/បិទ)", 14, Color.WHITE, true);
         fTitle.setPadding(0, dp(14), 0, dp(4));
         root.addView(fTitle);
-        String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
+        String[] fids = {"f1", "f2", "f3", "f4", "f5", "sb"};
+        String[] flab = {"1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
         LinearLayout fr = null;
         for (int i = 0; i < fids.length; i++) {
             if (i % 3 == 0) {
@@ -639,7 +639,7 @@ public class MainActivity extends Activity {
     /** "BUY", "SELL", "5 SELL" … for a symbol right now (V3 or any formula), "" if none. */
     static String sigText(SharedPreferences p, String sym) {
         String sc = p.getString("scan_" + sym, "");
-        if (p.getBoolean("f_v3", true) && (sc.endsWith("BUY") || sc.endsWith("SELL")))
+        if (false && (sc.endsWith("BUY") || sc.endsWith("SELL")))   // V3 M5 removed
             return sc.endsWith("BUY") ? "BUY" : "SELL";
         long now = System.currentTimeMillis();
         for (int i = 0; i < Formulas.IDS.length; i++) {
@@ -821,8 +821,8 @@ public class MainActivity extends Activity {
             watchBtns[i].setTextColor(on ? (wsg.contains("BUY") ? GREEN : wsg.contains("SELL") ? RED : Color.WHITE) : MUTED);
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
-        String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
+        String[] fids = {"f1", "f2", "f3", "f4", "f5", "sb"};
+        String[] flab = {"1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
         for (int i = 0; i < fids.length; i++) {
             boolean on = p.getBoolean("f_" + fids[i], true);
             fBtns[i].setText((on ? "✓ " : "") + flab[i]);
