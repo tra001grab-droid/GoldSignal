@@ -95,6 +95,6 @@ class Lot {
     static String money(double v) { return String.format(Locale.US, "%,.2f", v); }
 
     static String num(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf((float) v);   // 0.4, not 0.4000000059604645
     }
 }

@@ -452,7 +452,7 @@ public class MainActivity extends Activity {
         Button bSbTest = button("ពិនិត្យ Section 7", Color.parseColor("#2A2A2A"), GOLD);
         bSbTest.setTextSize(12);
         bSbTest.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Section 7 self-test")
+                .setTitle("Section 7 self-test (លេខតេស្តថេរ មិនមែនសញ្ញាថ្ងៃនេះ)")
                 .setMessage(SessionBreakout.selfTest())
                 .setPositiveButton("OK", null).show());
         sbRow.addView(bSbTest, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -612,7 +612,7 @@ public class MainActivity extends Activity {
                 .append(" · order ").append(dst ? "13:00" : "14:00")
                 .append(" · លុបបើមិនចូល ").append(dst ? "19:00" : "20:00")
                 .append(" · បិទ ").append(dst ? "02:00" : "03:00").append(" ព្រឹក");
-        sb.append("\nតម្លៃ: PAXG + ").append(p.getString("sb_src", "")).append(" (ប្រហាក់ប្រហែល MT5)");
+        sb.append("\nតម្លៃ: ").append(p.getString("sb_src", "")).append(" (ប្រហាក់ប្រហែល MT5)");
         return sb.toString();
     }
 
