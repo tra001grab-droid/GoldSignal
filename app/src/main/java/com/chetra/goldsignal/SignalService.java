@@ -176,7 +176,7 @@ public class SignalService extends Service {
                 }
             }
             r.signal = 0;   // V3 M5 removed: only formulas 1-6 give signals
-            String showKind = "V3";
+            String showKind = "—";
             if (r.signal == 0 && Formulas.supports(sym)) {
                 long nowF = System.currentTimeMillis();
                 for (int fi = 0; fi < Formulas.IDS.length; fi++) {
@@ -381,6 +381,20 @@ public class SignalService extends Service {
             int sg = p.getLong("fexp_" + k, 0) > now ? p.getInt("fsig_" + k, 0) : 0;
             if (sb.length() > 0) sb.append(" · ");
             sb.append(i + 1).append(" ").append(sg > 0 ? "BUY" : sg < 0 ? "SELL" : "—");
+        }
+        // 6 Session Breakout v3 (XAUUSD only)
+        if ("XAUUSD".equals(sym) && p.getBoolean("f_sb", true)) {
+            String st = p.getString("sb_state", "");
+            String t;
+            switch (st) {
+                case "PENDING": t = "STOP"; break;          // both pending orders placed
+                case "ACTIVE_BUY": t = "BUY≈"; break;       // approximate (PAXG)
+                case "ACTIVE_SELL": t = "SELL≈"; break;
+                case "WAITING_RANGE": t = "⏳"; break;
+                default: t = "—";
+            }
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("6 ").append(t);
         }
         return sb.toString();
     }
