@@ -265,7 +265,7 @@ public class SignalService extends Service {
     /** Formula 6: XAUUSD v3 Session Breakout (spec v3.00), updated once a minute. */
     static void sessionBreakout(Context c) {
         SharedPreferences p = prefs(c);
-        if (!p.getBoolean("f_sb", true)) return;
+        boolean sbOn = p.getBoolean("f_sb", true);
         long now = System.currentTimeMillis();
         if (now - p.getLong("sb_ms", 0) < 60_000) return;
         p.edit().putLong("sb_ms", now).apply();
@@ -291,6 +291,22 @@ public class SignalService extends Service {
             for (int i = 0; i < m5.n; i++) {
                 s5.o[i] = m5.o[i] + off; s5.h[i] = m5.h[i] + off; s5.l[i] = m5.l[i] + off; s5.c[i] = m5.c[i] + off;
             }
+            // data for the "Daily range estimate (ATR)" card: today's (server day) high / low, price, PAXG ATR
+            long today = SessionBreakout.serverDayStart(SessionBreakout.toServer(now));
+            double dHi = -1, dLo = -1;
+            for (int i = 0; i < s5.n; i++) {
+                if (SessionBreakout.serverDayStart(SessionBreakout.toServer(s5.t[i])) != today) continue;
+                dHi = dHi < 0 ? s5.h[i] : Math.max(dHi, s5.h[i]);
+                dLo = dLo < 0 ? s5.l[i] : Math.min(dLo, s5.l[i]);
+            }
+            double pAtr = SessionBreakout.dailyAtr(h1, today);
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            p.edit().putFloat("re_px", (float) s5.c[s5.n - 1]).putString("re_src", src)
+                    .putFloat("re_hi", (float) dHi).putFloat("re_lo", (float) dLo)
+                    .putFloat("re_patr", (float) (Double.isNaN(pAtr) ? -1 : pAtr))
+                    .putString("re_day", sdf.format(new java.util.Date(today))).apply();
+            if (!sbOn) return;
             SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now,
                     p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0),
                     p.contains("sb_matr") ? p.getFloat("sb_matr", 0) : Double.NaN);

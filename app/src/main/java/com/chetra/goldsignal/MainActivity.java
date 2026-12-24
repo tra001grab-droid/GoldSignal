@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private Button bLotMode, bStart, bOverlay, bUsage, bSym, bSound, bVib;
     private TextView tVol, tCal;
     private final Button[] fBtns = new Button[6];
-    private TextView tSB, tLv, tLvTitle;
+    private TextView tSB, tLv, tLvTitle, tRE;
     private EditText eHi, eLo, eAtr;
     private Button bPin;
     private TextView tForm;
@@ -351,6 +351,45 @@ public class MainActivity extends Activity {
         tLv.setLineSpacing(0, 1.3f);
         root.addView(tLv);
 
+        // ---- Daily range estimate (ATR): a statistic, not a prediction, not a signal ----
+        TextView reT = text("XAUUSD · ការប៉ាន់ស្មាន range ប្រចាំថ្ងៃ / Daily range estimate (ATR)", 15, Color.WHITE, true);
+        reT.setPadding(0, dp(16), 0, dp(2));
+        root.addView(reT);
+        LinearLayout reRow = new LinearLayout(this);
+        reRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.addView(reRow);
+        reRow.addView(text("តម្លៃ XAUUSD (MT5):", 13, MUTED, false));
+        final EditText ePx = new EditText(this);
+        ePx.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        ePx.setTextColor(Color.WHITE);
+        ePx.setTextSize(16);
+        ePx.setSingleLine(true);
+        ePx.setHint("ទុកទទេ = តម្លៃ app");
+        ePx.setHintTextColor(Color.parseColor("#666666"));
+        if (SignalService.prefs(this).contains("re_mprice"))
+            ePx.setText(Lot.num(SignalService.prefs(this).getFloat("re_mprice", 0)));
+        ePx.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            public void afterTextChanged(Editable ed) {
+                SharedPreferences sp = SignalService.prefs(MainActivity.this);
+                try {
+                    float v = Float.parseFloat(ed.toString().trim());
+                    if (v > 0) sp.edit().putFloat("re_mprice", v).apply();
+                    else sp.edit().remove("re_mprice").apply();
+                } catch (Exception e) {
+                    sp.edit().remove("re_mprice").apply();
+                }
+                render();
+            }
+        });
+        reRow.addView(ePx, new LinearLayout.LayoutParams(0, -2, 1));
+        tRE = text("", 14, Color.WHITE, false);
+        tRE.setLineSpacing(0, 1.35f);
+        root.addView(tRE);
+        root.addView(text("ការប៉ាន់ស្មានផ្អែកលើស្ថិតិ ATR មិនប្រាប់ទិសដៅទេ /\n"
+                + "Based on past ATR statistics. Does not show direction.\nNot financial advice.", 11, MUTED, false));
+
         // ---- 6 XAUUSD v3 Session Breakout ----
         TextView sbT = text("6 · XAUUSD Session Breakout v3", 15, GOLD, true);
         sbT.setPadding(0, dp(16), 0, dp(2));
@@ -601,6 +640,47 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** Daily range estimate card text. Neutral wording only: no direction, no arrows. */
+    static String reText(SharedPreferences p) {
+        // PRICE: manual MT5 price if filled, else the feed (approximate)
+        double price;
+        String pxSrc;
+        if (p.contains("re_mprice")) {
+            price = p.getFloat("re_mprice", 0);
+            pxSrc = "MT5";
+        } else {
+            price = p.getFloat("re_px", -1);
+            pxSrc = "approximate, " + p.getString("re_src", "PAXG");
+        }
+        // ATR: MT5 value entered for v3 today, else PAXG ATR (approximate)
+        double atr;
+        String atrSrc;
+        String today = p.getString("re_day", "");
+        if (p.contains("sb_matr") && today.equals(p.getString("sb_mdate", ""))) {
+            atr = p.getFloat("sb_matr", 0);
+            atrSrc = "MT5";
+        } else {
+            atr = p.getFloat("re_patr", -1);
+            atrSrc = "approximate, PAXG";
+        }
+        if (price <= 0 || atr <= 0) return "កំពុងទាញទិន្នន័យ… / Loading…";
+        double hi = p.getFloat("re_hi", -1), lo = p.getFloat("re_lo", -1);
+        RangeEstimate r = RangeEstimate.compute(price, atr, hi, lo);
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.US, "PRICE %.2f (%s) · ATR D1 %.2f (%s)\n\n", price, pxSrc, atr, atrSrc));
+        sb.append("ថ្ងៃធម្មតា / Normal day:   ").append(r.normalLo).append(" – ").append(r.normalHi).append(" $/oz\n");
+        sb.append("ថ្ងៃរត់ខ្លាំង / Strong day:   ").append(r.strongLo).append(" – ").append(r.strongHi).append(" $/oz\n");
+        if (r.usedPct >= 0) {
+            sb.append(String.format(Locale.US, "\nRange used today: %d%% of ATR (High %.0f · Low %.0f)\n", r.usedPct, hi, lo));
+            sb.append("Typical room left: $").append(r.roomLeft);
+            if (r.movedMore)
+                sb.append("\nថ្ងៃនេះរេលើសថ្ងៃធម្មតារួចហើយ / Today has already moved more than a normal day");
+        }
+        if (RangeEstimate.holiday(System.currentTimeMillis()))
+            sb.append("\n\nHoliday: thin market, ranges are often smaller and spreads wider.");
+        return sb.toString();
+    }
+
     static String sbText(SharedPreferences p) {
         if (!p.getBoolean("f_sb", true)) return "បិទ";
         String st = p.getString("sb_state", "");
@@ -839,6 +919,7 @@ public class MainActivity extends Activity {
         }
         tForm.setText(fsb.toString().trim());
         tSB.setText(sbText(p));
+        tRE.setText(reText(p));
         if (p.getInt("sb_cnt", 0) > 0) {
             eHi.setHint("High ≈" + SessionBreakout.p(p.getLong("sb_hi", 0)));
             eLo.setHint("Low ≈" + SessionBreakout.p(p.getLong("sb_lo", 0)));
