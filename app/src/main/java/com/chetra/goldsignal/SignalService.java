@@ -266,6 +266,7 @@ public class SignalService extends Service {
     static void sessionBreakout(Context c) {
         SharedPreferences p = prefs(c);
         boolean sbOn = p.getBoolean("f_sb", true);
+        resetStaleManual(p);
         long now = System.currentTimeMillis();
         if (now - p.getLong("sb_ms", 0) < 60_000) return;
         p.edit().putLong("sb_ms", now).apply();
@@ -309,7 +310,8 @@ public class SignalService extends Service {
             if (!sbOn) return;
             SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now,
                     p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0),
-                    p.contains("sb_matr") ? p.getFloat("sb_matr", 0) : Double.NaN);
+                    p.contains("sb_matr") && serverDay(now).equals(p.getString("sb_matr_day", ""))
+                            ? p.getFloat("sb_matr", 0) : Double.NaN);
             SharedPreferences.Editor ed = p.edit()
                     .putString("sb_date", d.date).putString("sb_state", d.state).putString("sb_reason", d.reason)
                     .putLong("sb_hi", d.hiC).putLong("sb_lo", d.loC).putInt("sb_cnt", d.candles)
@@ -335,6 +337,39 @@ public class SignalService extends Service {
         } catch (Exception e) {
             p.edit().putString("sb_err", e.getClass().getSimpleName()).apply();
         }
+    }
+
+    /** Current broker-server day "yyyy-MM-dd". */
+    static String serverDay(long nowUtc) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(SessionBreakout.serverDayStart(SessionBreakout.toServer(nowUtc))));
+    }
+
+    /** Drop the manual MT5 ATR (and range) once a new server day starts. */
+    static void resetStaleManual(SharedPreferences p) {
+        String today = serverDay(System.currentTimeMillis());
+        if (p.contains("sb_matr") && !today.equals(p.getString("sb_matr_day", ""))) {
+            p.edit().remove("sb_matr").remove("sb_matr_day").apply();
+        }
+        if (p.contains("sb_mdate") && !today.equals(p.getString("sb_mdate", ""))) {
+            p.edit().remove("sb_mdate").remove("sb_mhi").remove("sb_mlo").apply();
+        }
+    }
+
+    /**
+     * ONE ATR source for every card: the MT5 ATR the user typed TODAY, else the PAXG ATR.
+     * Returns {value} and puts the label in label[0]: "MT5" or "PAXG approximate". value <= 0 = unknown.
+     */
+    static double sharedAtr(SharedPreferences p, String[] label) {
+        resetStaleManual(p);
+        if (p.contains("sb_matr") && serverDay(System.currentTimeMillis()).equals(p.getString("sb_matr_day", ""))) {
+            label[0] = "MT5";
+            return p.getFloat("sb_matr", 0);
+        }
+        label[0] = "PAXG approximate";
+        float a = p.getFloat("re_patr", -1);
+        return a > 0 ? a : p.getFloat("sb_paxgatr", -1);
     }
 
     static String sbOrders(SharedPreferences p) {

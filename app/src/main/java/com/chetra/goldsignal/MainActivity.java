@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private final Button[] fBtns = new Button[6];
     private TextView tSB, tLv, tLvTitle, tRE;
     private EditText eHi, eLo, eAtr;
+    private String filledAtr = "";
     private Button bPin;
     private TextView tForm;
     private Button bTf;
@@ -463,8 +464,11 @@ public class MainActivity extends Activity {
                         .putString("sb_mdate", df.format(new java.util.Date(nowS)))
                         .putLong("sb_mhi", hiC).putLong("sb_mlo", loC).putLong("sb_ms", 0)
                         .putString("sb_notified", "");
-                if (!Double.isNaN(atr) && atr > 0) me.putFloat("sb_matr", (float) atr);
-                else me.remove("sb_matr");
+                boolean fromApp = at.equals(filledAtr);    // unchanged 📥 PAXG estimate is not an MT5 value
+                if (!Double.isNaN(atr) && atr > 0 && !fromApp)
+                    me.putFloat("sb_matr", (float) atr).putString("sb_matr_day", df.format(new java.util.Date(nowS)));
+                else me.remove("sb_matr").remove("sb_matr_day");
+                if (fromApp) atr = Double.NaN;
                 me.apply();
                 SessionBreakout.Levels l = SessionBreakout.levels(hiC, loC);
                 double ratio = !Double.isNaN(atr) && atr > 0 ? l.widthC / 100.0 / atr : Double.NaN;
@@ -497,7 +501,10 @@ public class MainActivity extends Activity {
                 eLo.setText(SessionBreakout.p(sp.getLong("sb_lo", 0)));
             }
             float pa = sp.getFloat("sb_paxgatr", -1);
-            if (pa > 0) eAtr.setText(String.format(Locale.US, "%.2f", pa));
+            if (pa > 0) {
+                filledAtr = String.format(Locale.US, "%.2f", pa);
+                eAtr.setText(filledAtr);
+            }
             Toast.makeText(this, "នេះជាលេខប្រហាក់ប្រហែល · កែឱ្យដូច MT5 រួចចុច «គណនា»", Toast.LENGTH_LONG).show();
         });
         root.addView(bFill, new LinearLayout.LayoutParams(-1, dp(46)));
@@ -653,16 +660,9 @@ public class MainActivity extends Activity {
             pxSrc = "approximate, " + p.getString("re_src", "PAXG");
         }
         // ATR: MT5 value entered for v3 today, else PAXG ATR (approximate)
-        double atr;
-        String atrSrc;
-        String today = p.getString("re_day", "");
-        if (p.contains("sb_matr") && today.equals(p.getString("sb_mdate", ""))) {
-            atr = p.getFloat("sb_matr", 0);
-            atrSrc = "MT5";
-        } else {
-            atr = p.getFloat("re_patr", -1);
-            atrSrc = "approximate, PAXG";
-        }
+        String[] al = new String[1];
+        double atr = SignalService.sharedAtr(p, al);
+        String atrSrc = al[0];
         if (price <= 0 || atr <= 0) return "កំពុងទាញទិន្នន័យ… / Loading…";
         double hi = p.getFloat("re_hi", -1), lo = p.getFloat("re_lo", -1);
         RangeEstimate r = RangeEstimate.compute(price, atr, hi, lo);
@@ -693,11 +693,9 @@ public class MainActivity extends Activity {
         if (p.getInt("sb_cnt", 0) > 0)
             sb.append("\nRange ").append(SessionBreakout.p(p.getLong("sb_hi", 0))).append(" – ")
                     .append(SessionBreakout.p(p.getLong("sb_lo", 0))).append(" (").append(p.getInt("sb_cnt", 0)).append(" ទៀន M5)");
-        float atr = p.getFloat("sb_datr", -1);
-        if (atr <= 0 && p.getFloat("sb_paxgatr", -1) > 0) {
-            sb.append(String.format(Locale.US, "\nATR D1 ≈%.2f (PAXG ប្រហាក់ប្រហែល)", p.getFloat("sb_paxgatr", -1)));
-        }
-        if (atr > 0) sb.append(String.format(Locale.US, "\nATR D1 %.2f (%s)", atr, p.getString("sb_atrsrc", "")));
+        String[] al = new String[1];
+        double atr = SignalService.sharedAtr(p, al);
+        if (atr > 0) sb.append(String.format(Locale.US, "\nATR D1 %.2f (%s)", atr, al[0]));
         float ratio = p.getFloat("sb_ratio", -1);
         if (ratio > 0) sb.append(String.format(Locale.US, " · WIDTH/ATR = %.3f (0.150–0.700)", ratio));
         if (p.getBoolean("sb_atrunv", false)) sb.append("\n⚠ ATR unverified – enter MT5 ATR");
