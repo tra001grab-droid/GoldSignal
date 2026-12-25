@@ -301,6 +301,11 @@ public class SignalService extends Service {
                 dLo = dLo < 0 ? s5.l[i] : Math.min(dLo, s5.l[i]);
             }
             double pAtr = SessionBreakout.dailyAtr(h1, today);
+            // pivots (feed): last COMPLETED server day that has a gold candle (no weekends, Dec 25, Jan 1)
+            double[] yd = lastDay(h1, today);
+            if (yd != null)
+                p.edit().putFloat("pv_h", (float) (yd[0] + off)).putFloat("pv_l", (float) (yd[1] + off))
+                        .putFloat("pv_c", (float) (yd[2] + off)).apply();
             java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
             sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
             p.edit().putFloat("re_px", (float) s5.c[s5.n - 1]).putString("re_src", src)
@@ -346,11 +351,42 @@ public class SignalService extends Service {
         return f.format(new java.util.Date(SessionBreakout.serverDayStart(SessionBreakout.toServer(nowUtc))));
     }
 
+    /** {high, low, close} of the last completed server day with a gold candle, or null. */
+    static double[] lastDay(Strategy.Bars h1, long todayServer) {
+        double[] cur = null;
+        double[] lastFull = null;
+        long curDay = Long.MIN_VALUE;
+        for (int i = 0; i < h1.n; i++) {
+            long ts = SessionBreakout.toServer(h1.t[i]);
+            long ds = SessionBreakout.serverDayStart(ts);
+            if (ds >= todayServer) break;
+            java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+            c.setTimeInMillis(ts);
+            int dow = c.get(java.util.Calendar.DAY_OF_WEEK), m = c.get(java.util.Calendar.MONTH),
+                    dd = c.get(java.util.Calendar.DAY_OF_MONTH);
+            if (dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY) continue;
+            if ((m == java.util.Calendar.DECEMBER && dd == 25) || (m == java.util.Calendar.JANUARY && dd == 1)) continue;
+            if (ds != curDay) {
+                curDay = ds;
+                cur = new double[]{h1.h[i], h1.l[i], h1.c[i]};
+                lastFull = cur;
+            } else {
+                cur[0] = Math.max(cur[0], h1.h[i]);
+                cur[1] = Math.min(cur[1], h1.l[i]);
+                cur[2] = h1.c[i];
+            }
+        }
+        return lastFull;
+    }
+
     /** Drop the manual MT5 ATR (and range) once a new server day starts. */
     static void resetStaleManual(SharedPreferences p) {
         String today = serverDay(System.currentTimeMillis());
         if (p.contains("sb_matr") && !today.equals(p.getString("sb_matr_day", ""))) {
             p.edit().remove("sb_matr").remove("sb_matr_day").apply();
+        }
+        if (!today.equals(p.getString("pv_mday", today))) {
+            p.edit().remove("pv_mh").remove("pv_ml").remove("pv_mc").remove("pv_mday").apply();
         }
         if (p.contains("sb_mdate") && !today.equals(p.getString("sb_mdate", ""))) {
             p.edit().remove("sb_mdate").remove("sb_mhi").remove("sb_mlo").apply();
