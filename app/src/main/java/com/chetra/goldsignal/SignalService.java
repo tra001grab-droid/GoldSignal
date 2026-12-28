@@ -311,6 +311,7 @@ public class SignalService extends Service {
                 dLo = dLo < 0 ? s5.l[i] : Math.min(dLo, s5.l[i]);
             }
             hiLoAlarm(c, p, s5.c[s5.n - 1], dHi, dLo, sdf0(today));
+            try { maMidAlarm(c, p, si, off, s5.c[s5.n - 1]); } catch (Exception ignored) { }
             double pAtr = SessionBreakout.dailyAtr(h1, today);
             // pivots (feed): last COMPLETED server day that has a gold candle (no weekends, Dec 25, Jan 1)
             double[] yd = lastDay(h1, today);
@@ -604,6 +605,28 @@ public class SignalService extends Service {
         if (hit == null) return;
         Alerts.notify(c, 2990, "XAUUSD", "XAUUSD " + hit,
                 String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px), true);
+    }
+
+    /** XAUUSD touches the middle of EMA20 and EMA50 on M15 (current bar, like the MT5 lines): ring 5 s once;
+     *  re-arm after price moves $4 away from the middle. Skipped when the two lines are closer than $1. */
+    static void maMidAlarm(Context c, SharedPreferences p, Syms.Info si, double off, double px) throws Exception {
+        if (!p.getBoolean("mm_on", true) || !Strategy.marketOpen("XAUUSD", System.currentTimeMillis())) return;
+        Strategy.Bars b = Strategy.fetch(si, "15m", 300);
+        double[] cl = new double[b.n];
+        for (int i = 0; i < b.n; i++) cl[i] = b.c[i] + off;
+        double e20 = Strategy.ema(cl, 20)[b.n - 1], e50 = Strategy.ema(cl, 50)[b.n - 1];
+        double mid = (e20 + e50) / 2;
+        p.edit().putFloat("mm_mid", (float) mid).putFloat("mm_e20", (float) e20).putFloat("mm_e50", (float) e50).apply();
+        if (Math.abs(e20 - e50) < 1.0) return;
+        double hi = b.h[b.n - 1] + off, lo = b.l[b.n - 1] + off;     // the forming M15 candle
+        boolean touch = Math.abs(px - mid) <= 1.0 || (lo <= mid && hi >= mid && Math.abs(px - mid) <= 2.0);
+        if (touch && p.getBoolean("mm_arm", true)) {
+            p.edit().putBoolean("mm_arm", false).apply();
+            Alerts.notify(c, 2991, "XAUUSD", String.format(Locale.US, "XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) ≈%.2f", mid),
+                    String.format(Locale.US, "EMA20 %.2f · EMA50 %.2f · តម្លៃ ≈%.2f (approximate)", e20, e50, px), true);
+        } else if (Math.abs(px - mid) >= 4.0) {
+            p.edit().putBoolean("mm_arm", true).apply();
+        }
     }
 
     /** Ring + vibrate for about 5 seconds on the alarm channel. */

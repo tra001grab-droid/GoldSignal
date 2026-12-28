@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private TextView tSB, tLv, tLvTitle, tRE, tPV;
     private EditText eHi, eLo, eAtr;
     private String filledAtr = "";
-    private Button bPin, bHL;
+    private Button bPin, bHL, bMM;
     private TextView tForm;
     private Button bTf;
     private final Button[] watchBtns = new Button[Syms.names().length];
@@ -325,6 +325,16 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lhl = new LinearLayout.LayoutParams(-1, dp(56));
         lhl.topMargin = dp(4);
         root.addView(bHL, lhl);
+        bMM = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bMM.setTextSize(13);
+        bMM.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("mm_on", !sp.getBoolean("mm_on", true)).apply();
+            render();
+        });
+        LinearLayout.LayoutParams lmm = new LinearLayout.LayoutParams(-1, dp(56));
+        lmm.topMargin = dp(4);
+        root.addView(bMM, lmm);
         tLvTitle = text("", 13, Color.WHITE, true);
         tLvTitle.setPadding(0, dp(8), 0, 0);
         root.addView(tLvTitle);
@@ -1040,6 +1050,11 @@ public class MainActivity extends Activity {
         boolean hlOn = p.getBoolean("hl_on", true);
         bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$4) រោទ៍ 5 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
         bHL.setTextColor(hlOn ? GOLD : MUTED);
+        boolean mmOn = p.getBoolean("mm_on", true);
+        float mmMid = p.getFloat("mm_mid", 0);
+        bMM.setText((mmOn ? "✓ " : "") + "📐 XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) រោទ៍ 5 វិនាទី: " + (mmOn ? "បើក" : "បិទ")
+                + (mmOn && mmMid > 0 ? String.format(Locale.US, "\nកណ្តាលឥឡូវ ≈ %.2f", mmMid) : ""));
+        bMM.setTextColor(mmOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
         tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$4" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
         StringBuilder lsb = new StringBuilder();
