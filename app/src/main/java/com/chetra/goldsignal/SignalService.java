@@ -541,9 +541,10 @@ public class SignalService extends Service {
             if (r.formula == null) p.edit().putLong("lastSigMs_" + sym, nowMs).apply();
             String side = r.signal > 0 ? "BUY" : "SELL";
             // 📷 check: if the 5-vote analysis points the OTHER way, stay silent (no sound, vibration or notification)
-            int ana = 0;
-            try { ana = Formulas.analyze(sym).signal; } catch (Exception ignored) { }
-            boolean disagree = ana != 0 && ana == -r.signal;
+            // only a STRONG opposite vote (-4/5 or -5/5) silences it; -3/5 still rings
+            int ana = 0, votes = 0;
+            try { Strategy.Result ar = Formulas.analyze(sym); ana = ar.signal; votes = ar.trend; } catch (Exception ignored) { }
+            boolean disagree = votes * r.signal <= -4;
             String line = String.format(Locale.US,
                     "%s  %s %s (%s)  SL -%s  TP +%s",
                     new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
@@ -551,7 +552,7 @@ public class SignalService extends Service {
                     Strategy.dist(sym, r.slDist), Strategy.dist(sym, r.tpDist));
             String hist = p.getString("history", "");
             String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
-            if (disagree) line += "  🔕 📷 " + (ana > 0 ? "BUY" : "SELL") + " មិនស្រប · មិនរោទ៍";
+            if (disagree) line += "  🔕 📷 " + (votes > 0 ? "BUY" : "SELL") + " " + (votes > 0 ? "+" : "") + votes + "/5 មិនស្រប · មិនរោទ៍";
             StringBuilder sb = new StringBuilder(line);
             for (int i = 0; i < Math.min(old.length, 29); i++) sb.append("\n").append(old[i]);
             p.edit().putString("history", sb.toString()).apply();

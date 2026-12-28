@@ -552,7 +552,8 @@ public class Overlay {
             String note = prefs.getString("an_note", "");
             tAna.setText("📷 " + sym + ": " + (!note.isEmpty() ? note : as > 0 ? "BUY" : as < 0 ? "SELL" : "រង់ចាំ")
                     + " (" + (sum > 0 ? "+" : "") + sum + "/5) · " + prefs.getString("an_txt", "")
-                    + (sig != 0 && as == -sig ? "\n🔕 មិនស្របនឹងសញ្ញា · មិនរោទ៍ · គួររំលង" : ""));
+                    + (sig != 0 && sum * sig <= -4 ? "\n🔕 មិនស្របខ្លាំង · មិនរោទ៍ · គួររំលង"
+                            : sig != 0 && as == -sig ? "\n⚠ មិនស្របបន្តិច · ប្រយ័ត្ន" : ""));
             tAna.setTextColor(!note.isEmpty() ? GOLD : as > 0 ? GREEN : as < 0 ? RED : Color.WHITE);
             tAna.setVisibility(View.VISIBLE);
             if (sig == 0 && as != 0) {
