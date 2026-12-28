@@ -13,7 +13,7 @@ import java.util.TimeZone;
 class Formulas {
 
     static final String[] IDS = {"f1", "f2", "f3", "f4", "f5"};
-    static final String[] NAMES = {"1 London Breakout", "2 Trend H1", "3 Supertrend H1", "4 Donchian H1", "5 MA 20/50 H1"};
+    static final String[] NAMES = {"1 London Breakout", "2 Trend H1", "3 Supertrend H1", "4 Donchian H1", "5 MA 20/50 M15"};
     static final String[] SHORT = {"London", "Trend", "Supertrend", "Donchian", "MA Cross"};
     static final String[] SYMS = Syms.names();
 
@@ -28,7 +28,7 @@ class Formulas {
             boolean window = (h >= 7 && h < 11) || (h == 11 && m < 15);
             return window && now - lastMs >= 60_000;
         }
-        return now - lastMs >= ("1h".equals(tf) ? 5 * 60_000 : 60_000);
+        return now - lastMs >= ("1h".equals(tfOf(id)) ? 5 * 60_000 : 60_000);
     }
 
     static int index(String id) {
@@ -49,7 +49,27 @@ class Formulas {
     /** London uses M5 bars on M5, otherwise M15. */
     static String londonTf() { return "5m".equals(tf) ? "5m" : "15m"; }
 
-    static long life(String id) { return "f1".equals(id) ? tfMs(londonTf()) : tfMs(tf); }
+    /** Fixed timeframes (backtest 28/12): 5 MA = M15, 3 Supertrend = H1; 2 and 4 follow the picker. */
+    static String tfOf(String id) {
+        return "f5".equals(id) ? "15m" : "f3".equals(id) ? "1h" : "f1".equals(id) ? londonTf() : tf;
+    }
+
+    /** TP of formula 5 as a multiple of its SL (1, 1.5 or 2), chosen in the app. */
+    static volatile double f5tp = 1.5;
+
+    static long life(String id) { return tfMs(tfOf(id)); }
+
+    /** Trend filter: H1 EMA20/50 and H4 EMA50/200 (last closed bars) must both point the signal's way. */
+    static boolean trendOk(String sym, int side) throws Exception {
+        Syms.Info si = Syms.get(sym);
+        Strategy.Bars h1 = Strategy.fetch(si, "1h", 300);
+        Strategy.Bars h4 = Strategy.fetch(si, "4h", 400);
+        int i = h1.n - 2, j = h4.n - 2;
+        double[] a = Strategy.ema(h1.c, 20), b = Strategy.ema(h1.c, 50);
+        double[] c = Strategy.ema(h4.c, 50), d = Strategy.ema(h4.c, 200);
+        int t1 = a[i] > b[i] ? 1 : -1, t4 = c[j] > d[j] ? 1 : -1;
+        return t1 == side && t4 == side;
+    }
 
     static Strategy.Result evaluate(String sym, String id) throws Exception {
         Syms.Info si = Syms.get(sym);
@@ -144,7 +164,7 @@ class Formulas {
 
     // ---------- 3. Supertrend (10, 3) on H1 ----------
     static Strategy.Result supertrend(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, tf, 300);
+        Strategy.Bars b = Strategy.fetch(si, "1h", 300);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;
         r.price = b.c[n - 1];
@@ -196,7 +216,7 @@ class Formulas {
 
     // ---------- 5. MA 20 / MA 50 cross on H1 (SL beyond the last swing, TP = 2 x SL) ----------
     static Strategy.Result maCross(Syms.Info si) throws Exception {
-        Strategy.Bars b = Strategy.fetch(si, tf, 300);
+        Strategy.Bars b = Strategy.fetch(si, "15m", 300);
         Strategy.Result r = new Strategy.Result();
         int n = b.n, i = n - 2;               // the crossing candle must be CLOSED
         r.price = b.c[n - 1];
@@ -215,7 +235,7 @@ class Formulas {
             r.slDist = hh(b, i - 9, i + 1) - b.c[i];     // above the highest high of the last 10 candles
         }
         r.slDist = Math.min(Math.max(r.slDist, 0.5 * a[i]), 3 * a[i]);
-        r.tpDist = 2 * r.slDist;
+        r.tpDist = f5tp * r.slDist;
         return r;
     }
 
@@ -304,6 +324,7 @@ class Formulas {
     }
 
     static boolean on(android.content.SharedPreferences p, String id) {
-        return p.getBoolean("f_" + id, true);
+        // after the 28/12 backtest only 3 and 5 are on by default
+        return p.getBoolean("f_" + id, !("f1".equals(id) || "f2".equals(id) || "f4".equals(id)));
     }
 }

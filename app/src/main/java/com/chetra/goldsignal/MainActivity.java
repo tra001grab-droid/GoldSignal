@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
         fTitle.setPadding(0, dp(14), 0, dp(4));
         root.addView(fTitle);
         String[] fids = {"f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
+        String[] flab = {"1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
         LinearLayout fr = null;
         for (int i = 0; i < fids.length; i++) {
             if (i % 3 == 0) {
@@ -277,7 +277,7 @@ public class MainActivity extends Activity {
             fb.setTextSize(12);
             fb.setOnClickListener(v -> {
                 SharedPreferences sp = SignalService.prefs(this);
-                sp.edit().putBoolean("f_" + id, !sp.getBoolean("f_" + id, true)).apply();
+                sp.edit().putBoolean("f_" + id, !Formulas.on(sp, id)).apply();
                 render();
             });
             fBtns[i] = fb;
@@ -289,13 +289,10 @@ public class MainActivity extends Activity {
         bTf.setTextSize(14);
         bTf.setOnClickListener(v -> {
             SharedPreferences sp = SignalService.prefs(this);
-            String cur = sp.getString("ftf", "1h");
-            String nx = "1h".equals(cur) ? "15m" : "15m".equals(cur) ? "5m" : "1h";
-            SharedPreferences.Editor ed = sp.edit().putString("ftf", nx);
-            for (String fs : Syms.names())
-                for (String fid : Formulas.IDS) ed.putLong("fmMs_" + fs + "_" + fid, 0).putLong("fexp_" + fs + "_" + fid, 0);
-            ed.apply();
-            Formulas.tf = nx;
+            float cur = sp.getFloat("f5_tp", 1.5f);
+            float nx = cur < 1.25f ? 1.5f : cur < 1.75f ? 2f : 1f;
+            sp.edit().putFloat("f5_tp", nx).apply();
+            Formulas.f5tp = nx;
             render();
         });
         LinearLayout.LayoutParams ltf = new LinearLayout.LayoutParams(-1, dp(48));
@@ -1000,15 +997,17 @@ public class MainActivity extends Activity {
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String[] fids = {"f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"1 London", "2 Trend H1", "3 Supertrend", "4 Donchian", "5 MA 20/50", "6 Session v3"};
+        String[] flab = {"1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
         for (int i = 0; i < fids.length; i++) {
-            boolean on = p.getBoolean("f_" + fids[i], true);
+            boolean on = Formulas.on(p, fids[i]);
             fBtns[i].setText((on ? "✓ " : "") + flab[i]);
             fBtns[i].setTextColor(on ? GOLD : MUTED);
             fBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String ftf = p.getString("ftf", "1h");
-        bTf.setText("Timeframe រូបមន្ត 2–5: " + Formulas.label(ftf) + " · ចុចដើម្បីប្តូរ (H1 → M15 → M5)");
+        float tpm = SignalService.prefs(this).getFloat("f5_tp", 1.5f);
+        bTf.setText("TP រូបមន្ត 5: " + (tpm == 1f ? "1" : tpm == 2f ? "2" : "1.5") + "×SL ("
+                + (tpm == 1f ? "ឈ្នះ ~60%" : tpm == 2f ? "ឈ្នះ ~44%" : "ឈ្នះ ~50%") + ") · ចុចដើម្បីប្តូរ 1× → 1.5× → 2×");
         StringBuilder fsb = new StringBuilder();
         for (String fsym : Formulas.SYMS) {
             if (!Syms.watched(p, fsym)) continue;
