@@ -145,7 +145,7 @@ class Alerts {
         }
     }
 
-    private static void notify(Context c, int id, String sym, String title, String text) {
+    static void notify(Context c, int id, String sym, String title, String text) {
         SignalService.createChannels(c);
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", sym).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

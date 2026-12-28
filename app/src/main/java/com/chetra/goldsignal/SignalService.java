@@ -310,6 +310,7 @@ public class SignalService extends Service {
                 dHi = dHi < 0 ? s5.h[i] : Math.max(dHi, s5.h[i]);
                 dLo = dLo < 0 ? s5.l[i] : Math.min(dLo, s5.l[i]);
             }
+            hiLoAlarm(c, p, s5.c[s5.n - 1], dHi, dLo, sdf0(today));
             double pAtr = SessionBreakout.dailyAtr(h1, today);
             // pivots (feed): last COMPLETED server day that has a gold candle (no weekends, Dec 25, Jan 1)
             double[] yd = lastDay(h1, today);
@@ -576,6 +577,81 @@ public class SignalService extends Service {
 
     /** Vibrate 3 times as an ALARM, so it still buzzes when the phone is on silent / vibrate-off. */
     /** Vibrate + "beep beep" 3 times on the ALARM channel, in the background. */
+    private static String sdf0(long day) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(day));
+    }
+
+    /** XAUUSD near today's High / Low (server day): ring 5 s once; re-arm after price moves $5 away. */
+    static final double HL_NEAR = 2.0, HL_AWAY = 5.0;
+
+    static void hiLoAlarm(Context c, SharedPreferences p, double px, double hi, double lo, String day) {
+        if (!p.getBoolean("hl_on", true) || hi <= 0 || lo <= 0 || hi - lo < 10
+                || !Strategy.marketOpen("XAUUSD", System.currentTimeMillis())) return;
+        if (!day.equals(p.getString("hl_day", ""))) {
+            p.edit().putString("hl_day", day).putBoolean("hl_armH", true).putBoolean("hl_armL", true).apply();
+        }
+        SharedPreferences.Editor ed = p.edit();
+        String hit = null;
+        if (hi - px <= HL_NEAR) {
+            if (p.getBoolean("hl_armH", true)) { hit = String.format(Locale.US, "ជិត High ថ្ងៃនេះ %.2f", hi); ed.putBoolean("hl_armH", false); }
+        } else if (hi - px >= HL_AWAY) ed.putBoolean("hl_armH", true);
+        if (px - lo <= HL_NEAR) {
+            if (p.getBoolean("hl_armL", true)) { hit = String.format(Locale.US, "ជិត Low ថ្ងៃនេះ %.2f", lo); ed.putBoolean("hl_armL", false); }
+        } else if (px - lo >= HL_AWAY) ed.putBoolean("hl_armL", true);
+        ed.apply();
+        if (hit == null) return;
+        Alerts.notify(c, 2990, "XAUUSD", "XAUUSD " + hit,
+                String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px));
+        alarm5s(c);
+    }
+
+    /** Ring + vibrate for about 5 seconds on the alarm channel. */
+    static void alarm5s(Context c) {
+        SharedPreferences p = prefs(c);
+        boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);
+        int vol = p.getInt("vol", 80);
+        new Thread(() -> {
+            if (vib) {
+                try {
+                    long[] pat = {0, 700, 300, 700, 300, 700, 300, 700, 300, 700};
+                    android.os.Vibrator v = Build.VERSION.SDK_INT >= 31
+                            ? ((android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
+                            : (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+                    if (v != null && v.hasVibrator()) {
+                        if (Build.VERSION.SDK_INT >= 33)
+                            v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1),
+                                    android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM));
+                        else if (Build.VERSION.SDK_INT >= 26)
+                            v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1),
+                                    new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+                        else v.vibrate(pat, -1);
+                    }
+                } catch (Exception ignored) { }
+            }
+            if (snd && vol > 0) {
+                android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                int st = android.media.AudioManager.STREAM_ALARM, old = -1;
+                android.media.ToneGenerator tg = null;
+                try {
+                    int want = Math.max(1, Math.round(am.getStreamMaxVolume(st) * vol / 100f));
+                    if (am.getStreamVolume(st) != want) { old = am.getStreamVolume(st); am.setStreamVolume(st, want, 0); }
+                    tg = new android.media.ToneGenerator(st, 100);
+                    long end = System.currentTimeMillis() + 5000;
+                    while (System.currentTimeMillis() < end) {
+                        tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
+                        Thread.sleep(500);
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (tg != null) tg.release();
+                    if (old >= 0) try { am.setStreamVolume(st, old, 0); } catch (Exception ignored) { }
+                }
+            }
+        }).start();
+    }
+
     static void alert(Context c) {
         SharedPreferences p = prefs(c);
         boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);

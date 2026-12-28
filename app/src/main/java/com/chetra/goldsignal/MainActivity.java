@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private TextView tSB, tLv, tLvTitle, tRE, tPV;
     private EditText eHi, eLo, eAtr;
     private String filledAtr = "";
-    private Button bPin;
+    private Button bPin, bHL;
     private TextView tForm;
     private Button bTf;
     private final Button[] watchBtns = new Button[Syms.names().length];
@@ -315,6 +315,16 @@ public class MainActivity extends Activity {
             render();
         });
         root.addView(bPin, new LinearLayout.LayoutParams(-1, dp(48)));
+        bHL = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bHL.setTextSize(13);
+        bHL.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("hl_on", !sp.getBoolean("hl_on", true)).apply();
+            render();
+        });
+        LinearLayout.LayoutParams lhl = new LinearLayout.LayoutParams(-1, dp(56));
+        lhl.topMargin = dp(4);
+        root.addView(bHL, lhl);
         tLvTitle = text("", 13, Color.WHITE, true);
         tLvTitle.setPadding(0, dp(8), 0, 0);
         root.addView(tLvTitle);
@@ -1027,6 +1037,9 @@ public class MainActivity extends Activity {
         boolean pinOn = p.getBoolean("pin_on", true);
         bPin.setText((pinOn ? "✓ " : "") + "🕯 រោទ៍ទៀនច្រានចោល (pin bar) M15 / H1: " + (pinOn ? "បើក" : "បិទ"));
         bPin.setTextColor(pinOn ? GOLD : MUTED);
+        boolean hlOn = p.getBoolean("hl_on", true);
+        bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$2) រោទ៍ 5 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
+        bHL.setTextColor(hlOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
         tLvTitle.setText("🔔 រោទ៍ពេលតម្លៃ " + lvSym + " ប៉ះកម្រិត (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
         StringBuilder lsb = new StringBuilder();
