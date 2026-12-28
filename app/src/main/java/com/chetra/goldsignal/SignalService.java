@@ -534,7 +534,8 @@ public class SignalService extends Service {
             r.signal = 0;
         }
         if (r.signal != 0 && r.marketOpen && r.barTime != p.getLong("lastBar_" + key, 0)) {
-            SharedPreferences.Editor ed0 = p.edit().putLong("lastBar_" + key, r.barTime);
+            SharedPreferences.Editor ed0 = p.edit().putLong("lastBar_" + key, r.barTime)
+                    .putLong("sigMs_" + key, nowMs);   // alert time, shown in the overlay symbol list
             if (r.formula == null) ed0.putInt("lastSide_" + sym, r.signal);
             ed0.apply();
             if (r.formula == null) p.edit().putLong("lastSigMs_" + sym, nowMs).apply();

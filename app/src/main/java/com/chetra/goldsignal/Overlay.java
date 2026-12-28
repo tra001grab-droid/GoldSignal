@@ -221,7 +221,9 @@ public class Overlay {
                 render();
                 if (attached) wm.updateViewLayout(root, lp);
             });
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(28), 1);
+            c.setMinHeight(dp(28));
+            c.setLineSpacing(0, 0.9f);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1);
             cl.setMargins(dp(2), dp(2), dp(2), dp(2));
             prow.addView(c, cl);
         }
@@ -404,11 +406,13 @@ public class Overlay {
         for (java.util.Map.Entry<String, TextView> e : pickChip.entrySet()) {
             String sym = e.getKey();
             boolean buy = false, sell = false;
+            long at = 0;
             for (String id : Formulas.IDS) {
                 if (!Formulas.on(prefs, id)) continue;
                 String k = sym + "_" + id;
                 int sg = prefs.getLong("fexp_" + k, 0) > now ? prefs.getInt("fsig_" + k, 0) : 0;
                 if (sg > 0) buy = true; else if (sg < 0) sell = true;
+                if (sg != 0) at = Math.max(at, prefs.getLong("sigMs_" + k, 0));
             }
             int bgc = buy && sell ? Color.parseColor("#7A5C00") : buy ? Color.parseColor("#1B5E20")
                     : sell ? Color.parseColor("#8E1C1C") : Color.parseColor("#333333");
@@ -417,7 +421,8 @@ public class Overlay {
             cb.setCornerRadius(dp(6));
             if (sym.equals(prefs.getString("sym", ""))) cb.setStroke(dp(2), GOLD);
             e.getValue().setBackground(cb);
-            e.getValue().setText(sym + (buy && sell ? " ±" : buy ? " ▲" : sell ? " ▼" : ""));
+            String tm = at > 0 ? "\n" + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(at)) : "";
+            e.getValue().setText(sym + (buy && sell ? " ±" : buy ? " ▲" : sell ? " ▼" : "") + tm);
         }
     }   // a 📷 tap shows the result for 3 min; otherwise only beside a formula signal
 
