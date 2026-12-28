@@ -603,8 +603,7 @@ public class SignalService extends Service {
         ed.apply();
         if (hit == null) return;
         Alerts.notify(c, 2990, "XAUUSD", "XAUUSD " + hit,
-                String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px));
-        alarm5s(c);
+                String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px), true);
     }
 
     /** Ring + vibrate for about 5 seconds on the alarm channel. */

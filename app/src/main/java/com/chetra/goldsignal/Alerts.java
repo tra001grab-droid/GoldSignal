@@ -124,13 +124,15 @@ class Alerts {
         double last = p.getFloat(lk, (float) px);
         p.edit().putFloat(lk, (float) px).apply();
         ArrayList<Double> keep = new ArrayList<>();
+        double near = "XAUUSD".equals(sym) ? 2.0 : "XAGUSD".equals(sym) ? 0.05 : 2 * Syms.get(sym).pip;
         for (double v : lv) {
-            boolean crossed = (last < v && px >= v) || (last > v && px <= v);
+            boolean crossed = (last < v && px >= v) || (last > v && px <= v) || Math.abs(px - v) <= near;
             if (crossed) {
-                String dir = px >= last ? "ឡើងដល់" : "ធ្លាក់ដល់";
+                String dir = Math.abs(px - v) <= near && !((last < v && px >= v) || (last > v && px <= v))
+                        ? "ជិតដល់" : px >= last ? "ឡើងដល់" : "ធ្លាក់ដល់";
                 notify(c, 3000 + java.util.Arrays.asList(Syms.names()).indexOf(sym), sym,
                         "🔔 " + sym + " " + dir + " " + Strategy.fmtPrice(sym, v),
-                        "តម្លៃឥឡូវ ≈ " + Strategy.fmtPrice(sym, px) + " · កម្រិតនេះត្រូវបានលុបចេញ");
+                        "តម្លៃឥឡូវ ≈ " + Strategy.fmtPrice(sym, px) + " · កម្រិតនេះត្រូវបានលុបចេញ", true);
             } else {
                 keep.add(v);
             }
@@ -146,6 +148,11 @@ class Alerts {
     }
 
     static void notify(Context c, int id, String sym, String title, String text) {
+        notify(c, id, sym, title, text, false);
+    }
+
+    /** longRing = ring + vibrate about 5 seconds instead of the short beep. */
+    static void notify(Context c, int id, String sym, String title, String text, boolean longRing) {
         SignalService.createChannels(c);
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", sym).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -158,6 +165,7 @@ class Alerts {
                 .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH).build();
         ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, n);
-        SignalService.alert(c);
+        if (longRing) SignalService.alarm5s(c);
+        else SignalService.alert(c);
     }
 }
