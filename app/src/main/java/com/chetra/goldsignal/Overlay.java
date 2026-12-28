@@ -231,7 +231,7 @@ public class Overlay {
         rowC2.addView(tCompact, new LinearLayout.LayoutParams(0, -2, 1));
         tShot = copyChip(GOLD);
         tShot.setText(prefs.getBoolean("an_auto", true) ? "🔄 Auto" : "📷 វិភាគ");
-        tShot.setOnClickListener(v -> analyzeNow());
+        tShot.setOnClickListener(v -> { anaManual = System.currentTimeMillis() + 180_000; analyzeNow(); });
         // press and hold 📷: switch automatic analysis on / off
         tShot.setOnLongClickListener(v -> {
             boolean on = !prefs.getBoolean("an_auto", true);
@@ -393,6 +393,7 @@ public class Overlay {
     /** 📷: analyse the shown symbol right now and show BUY / SELL / wait for 3 minutes. */
     private volatile boolean anaBusy;
     private long anaLast;
+    private long anaManual;   // a 📷 tap shows the result for 3 min; otherwise only beside a formula signal
 
     private void analyzeNow() {
         if (anaBusy) return;
@@ -512,7 +513,8 @@ public class Overlay {
         }
         // 📷 analysis result (3 minutes)
         boolean ana = prefs.getLong("an_until", 0) > System.currentTimeMillis()
-                && prefs.getString("an_sym", "").equals(sym);
+                && prefs.getString("an_sym", "").equals(sym)
+                && (sig != 0 || anaManual > System.currentTimeMillis());
         if (ana) {
             int as = prefs.getInt("an_sig", 0), sum = prefs.getInt("an_sum", 0);
             String note = prefs.getString("an_note", "");
@@ -532,7 +534,8 @@ public class Overlay {
         }
         // 6 Session Breakout v3 line (XAUUSD only)
         String sbs = prefs.getString("sb_state", "");
-        if ("XAUUSD".equals(sym) && prefs.getBoolean("f_sb", true) && !sbs.isEmpty()) {
+        if ("XAUUSD".equals(sym) && prefs.getBoolean("f_sb", true) && !sbs.isEmpty()
+                && !"WAITING_RANGE".equals(sbs) && !"SKIPPED".equals(sbs)) {   // only when v3 has orders / a result
             String t = "6 Session v3: " + sbs + (SessionBreakout.approx(sbs) ? " (approximate)" : "")
                     + (prefs.getBoolean("sb_atrunv", false) && !"SKIPPED".equals(sbs) ? " · ATR unverified" : "");
             if ("SKIPPED".equals(sbs)) t += " (" + SessionBreakout.reasonKh(prefs.getString("sb_reason", "")) + ")";
