@@ -124,7 +124,7 @@ class Alerts {
         double last = p.getFloat(lk, (float) px);
         p.edit().putFloat(lk, (float) px).apply();
         ArrayList<Double> keep = new ArrayList<>();
-        double near = "XAUUSD".equals(sym) ? 2.0 : "XAGUSD".equals(sym) ? 0.05 : 2 * Syms.get(sym).pip;
+        double near = "XAUUSD".equals(sym) ? 10.0 : "XAGUSD".equals(sym) ? 0.05 : 2 * Syms.get(sym).pip;
         for (double v : lv) {
             boolean crossed = (last < v && px >= v) || (last > v && px <= v) || Math.abs(px - v) <= near;
             if (crossed) {

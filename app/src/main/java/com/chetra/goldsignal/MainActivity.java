@@ -1041,7 +1041,7 @@ public class MainActivity extends Activity {
         bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$2) រោទ៍ 5 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
         bHL.setTextColor(hlOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
-        tLvTitle.setText("🔔 រោទ៍ពេលតម្លៃ " + lvSym + " ប៉ះកម្រិត (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
+        tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$10" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
         StringBuilder lsb = new StringBuilder();
         for (String ls : Syms.names()) {
             String lvs = p.getString("lv_" + ls, "");
