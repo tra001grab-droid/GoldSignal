@@ -584,7 +584,7 @@ public class SignalService extends Service {
     }
 
     /** XAUUSD near today's High / Low (server day): ring 5 s once; re-arm after price moves $5 away. */
-    static final double HL_NEAR = 2.0, HL_AWAY = 5.0;
+    static final double HL_NEAR = 4.0, HL_AWAY = 8.0;
 
     static void hiLoAlarm(Context c, SharedPreferences p, double px, double hi, double lo, String day) {
         if (!p.getBoolean("hl_on", true) || hi <= 0 || lo <= 0 || hi - lo < 10

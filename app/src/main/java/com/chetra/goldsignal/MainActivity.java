@@ -1038,7 +1038,7 @@ public class MainActivity extends Activity {
         bPin.setText((pinOn ? "✓ " : "") + "🕯 រោទ៍ទៀនច្រានចោល (pin bar) M15 / H1: " + (pinOn ? "បើក" : "បិទ"));
         bPin.setTextColor(pinOn ? GOLD : MUTED);
         boolean hlOn = p.getBoolean("hl_on", true);
-        bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$2) រោទ៍ 5 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
+        bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$4) រោទ៍ 5 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
         bHL.setTextColor(hlOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
         tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$4" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
