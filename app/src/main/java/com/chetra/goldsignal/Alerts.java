@@ -153,6 +153,11 @@ class Alerts {
 
     /** longRing = ring + vibrate about 5 seconds instead of the short beep. */
     static void notify(Context c, int id, String sym, String title, String text, boolean longRing) {
+        notify(c, id, sym, title, text, longRing ? 5 : 0);
+    }
+
+    /** ringSecs > 0: ring + vibrate that many seconds; 0: the short beep. */
+    static void notify(Context c, int id, String sym, String title, String text, int ringSecs) {
         SignalService.createChannels(c);
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", sym).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -165,7 +170,7 @@ class Alerts {
                 .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH).build();
         ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, n);
-        if (longRing) SignalService.alarm5s(c);
+        if (ringSecs > 0) SignalService.alarm(c, ringSecs);
         else SignalService.alert(c);
     }
 }

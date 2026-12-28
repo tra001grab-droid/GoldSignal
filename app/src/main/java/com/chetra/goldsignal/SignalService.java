@@ -604,7 +604,7 @@ public class SignalService extends Service {
         ed.apply();
         if (hit == null) return;
         Alerts.notify(c, 2990, "XAUUSD", "XAUUSD " + hit,
-                String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px), true);
+                String.format(Locale.US, "តម្លៃ ≈%.2f (approximate) · High/Low ពី app អាចខុស MT5 ~$2", px), 15);
     }
 
     /** XAUUSD touches the middle of EMA20 and EMA50 on M15 (current bar, like the MT5 lines): ring 5 s once;
@@ -623,21 +623,25 @@ public class SignalService extends Service {
         if (touch && p.getBoolean("mm_arm", true)) {
             p.edit().putBoolean("mm_arm", false).apply();
             Alerts.notify(c, 2991, "XAUUSD", String.format(Locale.US, "XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) ≈%.2f", mid),
-                    String.format(Locale.US, "EMA20 %.2f · EMA50 %.2f · តម្លៃ ≈%.2f (approximate)", e20, e50, px), true);
+                    String.format(Locale.US, "EMA20 %.2f · EMA50 %.2f · តម្លៃ ≈%.2f (approximate)", e20, e50, px), 15);
         } else if (Math.abs(px - mid) >= 4.0) {
             p.edit().putBoolean("mm_arm", true).apply();
         }
     }
 
     /** Ring + vibrate for about 5 seconds on the alarm channel. */
-    static void alarm5s(Context c) {
+    static void alarm5s(Context c) { alarm(c, 5); }
+
+    /** Ring + vibrate for about `secs` seconds on the alarm channel. */
+    static void alarm(Context c, int secs) {
         SharedPreferences p = prefs(c);
         boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);
         int vol = p.getInt("vol", 80);
         new Thread(() -> {
             if (vib) {
                 try {
-                    long[] pat = {0, 700, 300, 700, 300, 700, 300, 700, 300, 700};
+                    long[] pat = new long[2 * secs];
+                    for (int k = 0; k < secs; k++) { pat[2 * k] = k == 0 ? 0 : 300; pat[2 * k + 1] = 700; }
                     android.os.Vibrator v = Build.VERSION.SDK_INT >= 31
                             ? ((android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
                             : (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
@@ -660,7 +664,7 @@ public class SignalService extends Service {
                     int want = Math.max(1, Math.round(am.getStreamMaxVolume(st) * vol / 100f));
                     if (am.getStreamVolume(st) != want) { old = am.getStreamVolume(st); am.setStreamVolume(st, want, 0); }
                     tg = new android.media.ToneGenerator(st, 100);
-                    long end = System.currentTimeMillis() + 5000;
+                    long end = System.currentTimeMillis() + secs * 1000L;
                     while (System.currentTimeMillis() < end) {
                         tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
                         Thread.sleep(500);
