@@ -185,6 +185,7 @@ public class Overlay {
         chip.setCornerRadius(dp(6));
         tSym.setBackground(chip);
         tSym.setOnClickListener(v -> {
+            colorPicker();
             picker.setVisibility(picker.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             if (attached) wm.updateViewLayout(root, lp);
         });
@@ -213,6 +214,7 @@ public class Overlay {
             cb.setColor(Color.parseColor("#333333"));
             cb.setCornerRadius(dp(6));
             c.setBackground(cb);
+            pickChip.put(nm, c);
             c.setOnClickListener(v -> {
                 picker.setVisibility(View.GONE);
                 SignalService.setSym(ctx, nm);
@@ -393,7 +395,31 @@ public class Overlay {
     /** 📷: analyse the shown symbol right now and show BUY / SELL / wait for 3 minutes. */
     private volatile boolean anaBusy;
     private long anaLast;
-    private long anaManual;   // a 📷 tap shows the result for 3 min; otherwise only beside a formula signal
+    private final java.util.HashMap<String, TextView> pickChip = new java.util.HashMap<>();
+    private long anaManual;
+
+    /** Colour each symbol in the picker: green = BUY, red = SELL, gold = formulas disagree, grey = none. */
+    private void colorPicker() {
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<String, TextView> e : pickChip.entrySet()) {
+            String sym = e.getKey();
+            boolean buy = false, sell = false;
+            for (String id : Formulas.IDS) {
+                if (!Formulas.on(prefs, id)) continue;
+                String k = sym + "_" + id;
+                int sg = prefs.getLong("fexp_" + k, 0) > now ? prefs.getInt("fsig_" + k, 0) : 0;
+                if (sg > 0) buy = true; else if (sg < 0) sell = true;
+            }
+            int bgc = buy && sell ? Color.parseColor("#7A5C00") : buy ? Color.parseColor("#1B5E20")
+                    : sell ? Color.parseColor("#8E1C1C") : Color.parseColor("#333333");
+            GradientDrawable cb = new GradientDrawable();
+            cb.setColor(bgc);
+            cb.setCornerRadius(dp(6));
+            if (sym.equals(prefs.getString("sym", ""))) cb.setStroke(dp(2), GOLD);
+            e.getValue().setBackground(cb);
+            e.getValue().setText(sym + (buy && sell ? " ±" : buy ? " ▲" : sell ? " ▼" : ""));
+        }
+    }   // a 📷 tap shows the result for 3 min; otherwise only beside a formula signal
 
     private void analyzeNow() {
         if (anaBusy) return;
@@ -471,6 +497,7 @@ public class Overlay {
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
+        if (picker.getVisibility() == View.VISIBLE) colorPicker();
         // automatic 📷: every minute, and right away when the symbol changes
         if (prefs.getBoolean("an_auto", true) && !anaBusy
                 && (System.currentTimeMillis() - anaLast > 60_000
