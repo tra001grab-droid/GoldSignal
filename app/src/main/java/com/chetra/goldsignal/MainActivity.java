@@ -752,6 +752,35 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    /** First line: when XAUUSD data was last updated; red warning if stale (>5 min), failing, or monitoring stopped. */
+    static CharSequence withFresh(SharedPreferences p, String body) {
+        long now = System.currentTimeMillis();
+        long ok = p.getLong("data_ok_ms", 0);
+        String err = p.getString("data_err", "");
+        java.text.SimpleDateFormat hm = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+        String line;
+        boolean bad;
+        if (ok == 0) {
+            line = "⚠ មិនទាន់មានទិន្នន័យ · ចុច «ចាប់ផ្តើមតាមដាន» ខាងលើ";
+            bad = true;
+        } else {
+            long min = (now - ok) / 60_000;
+            bad = min >= 5 || !err.isEmpty();
+            if (!bad) line = "✓ ធ្វើបច្ចុប្បន្នភាពចុងក្រោយ " + hm.format(new java.util.Date(ok));
+            else {
+                String ago = min < 60 ? min + " នាទី" : min < 1440 ? (min / 60) + " ម៉ោង" : (min / 1440) + " ថ្ងៃ";
+                line = "⚠ ទិន្នន័យចាស់ · ចុងក្រោយ " + hm.format(new java.util.Date(ok)) + " (" + ago + "មុន) · លេខខាងក្រោមមិនមែនជាលេខបច្ចុប្បន្នទេ";
+                if (!err.isEmpty()) line += "\n⚠ ទាញទិន្នន័យមិនបាន (" + err + " · " + hm.format(new java.util.Date(p.getLong("data_err_ms", now))) + ") · ពិនិត្យ internet";
+                else if (!SignalService.alive) line += "\n⚠ ការតាមដានបានឈប់ · ចុច «ចាប់ផ្តើមតាមដាន» ខាងលើ";
+            }
+        }
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(line);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(bad ? Color.rgb(0xFF, 0x52, 0x52) : Color.rgb(0x66, 0xBB, 0x6A)),
+                0, line.length(), 0);
+        sb.append("\n").append(body);
+        return sb;
+    }
+
     static String sbText(SharedPreferences p) {
         if (!p.getBoolean("f_sb", true)) return "បិទ";
         String st = p.getString("sb_state", "");
@@ -987,8 +1016,8 @@ public class MainActivity extends Activity {
             if (!fl.isEmpty()) fsb.append(fsym).append(":  ").append(fl).append("\n");
         }
         tForm.setText(fsb.toString().trim());
-        tSB.setText(sbText(p));
-        tRE.setText(reText(p));
+        tSB.setText(withFresh(p, sbText(p)));
+        tRE.setText(withFresh(p, reText(p)));
         tPV.setText(pvText(p));
         if (p.getInt("sb_cnt", 0) > 0) {
             eHi.setHint("High ≈" + SessionBreakout.p(p.getLong("sb_hi", 0)));

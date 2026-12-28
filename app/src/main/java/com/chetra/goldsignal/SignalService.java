@@ -311,7 +311,8 @@ public class SignalService extends Service {
             p.edit().putFloat("re_px", (float) s5.c[s5.n - 1]).putString("re_src", src)
                     .putFloat("re_hi", (float) dHi).putFloat("re_lo", (float) dLo)
                     .putFloat("re_patr", (float) (Double.isNaN(pAtr) ? -1 : pAtr))
-                    .putString("re_day", sdf.format(new java.util.Date(today))).apply();
+                    .putString("re_day", sdf.format(new java.util.Date(today)))
+                    .putLong("data_ok_ms", now).putString("data_err", "").apply();
             if (!sbOn) return;
             SessionBreakout.Day d = SessionBreakout.run(s5, h1, p.getFloat("sb_spread", 0.40f), now,
                     p.getString("sb_mdate", null), p.getLong("sb_mhi", 0), p.getLong("sb_mlo", 0),
@@ -340,7 +341,8 @@ public class SignalService extends Service {
                 if (!"SKIPPED".equals(d.state) || !"weekend".equals(d.reason)) notifySB(c, d);
             }
         } catch (Exception e) {
-            p.edit().putString("sb_err", e.getClass().getSimpleName()).apply();
+            p.edit().putString("sb_err", e.getClass().getSimpleName())
+                    .putString("data_err", e.getClass().getSimpleName()).putLong("data_err_ms", now).apply();
         }
     }
 
