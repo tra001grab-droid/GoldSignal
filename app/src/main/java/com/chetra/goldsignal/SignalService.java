@@ -539,6 +539,10 @@ public class SignalService extends Service {
             ed0.apply();
             if (r.formula == null) p.edit().putLong("lastSigMs_" + sym, nowMs).apply();
             String side = r.signal > 0 ? "BUY" : "SELL";
+            // 📷 check: if the 5-vote analysis points the OTHER way, stay silent (no sound, vibration or notification)
+            int ana = 0;
+            try { ana = Formulas.analyze(sym).signal; } catch (Exception ignored) { }
+            boolean disagree = ana != 0 && ana == -r.signal;
             String line = String.format(Locale.US,
                     "%s  %s %s (%s)  SL -%s  TP +%s",
                     new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
@@ -546,11 +550,14 @@ public class SignalService extends Service {
                     Strategy.dist(sym, r.slDist), Strategy.dist(sym, r.tpDist));
             String hist = p.getString("history", "");
             String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
+            if (disagree) line += "  🔕 📷 " + (ana > 0 ? "BUY" : "SELL") + " មិនស្រប · មិនរោទ៍";
             StringBuilder sb = new StringBuilder(line);
             for (int i = 0; i < Math.min(old.length, 29); i++) sb.append("\n").append(old[i]);
             p.edit().putString("history", sb.toString()).apply();
-            notifySignal(c, side, r);
-            alert(c);
+            if (!disagree) {
+                notifySignal(c, side, r);
+                alert(c);
+            }
         }
         return blocked;
     }
