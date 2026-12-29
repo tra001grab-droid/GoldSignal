@@ -155,13 +155,31 @@ public class SignalService extends Service {
         }
     }
 
+    /** V3 M5 filters (backtest 29/12): XAUUSD only · H1 & H4 trend agree · 07:00–16:00 UTC
+     *  (14:00–23:00 Cambodia) · TP = 2 × SL. A signal that fails any of them becomes "no signal". */
+    static Strategy.Result v3Filter(Strategy.Result r) {
+        if (r == null || r.signal == 0) return r;
+        int h = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.HOUR_OF_DAY);
+        boolean ok = "XAUUSD".equals(r.sym) && h >= 7 && h < 16;
+        if (ok) {
+            try { ok = Formulas.trendOk(r.sym, r.signal); } catch (Exception e) { ok = false; }
+        }
+        if (!ok) {
+            r.signal = 0;
+            return r;
+        }
+        r.tpDist = 2 * r.slDist;
+        r.tp = r.signal > 0 ? r.price + r.tpDist : r.price - r.tpDist;
+        return r;
+    }
+
     /** Runs the strategy once, stores the result, and notifies on a new signal. */
     static Strategy.Result check(Context c) {
         SharedPreferences p = prefs(c);
         String now = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String sym = p.getString("sym", "XAUUSD");
         try {
-            Strategy.Result r = Strategy.evaluate(sym, true);
+            Strategy.Result r = v3Filter(Strategy.evaluate(sym, true));
             String blocked = process(c, r);
             Alerts.checkLevels(c, sym, r.price);
             // gold / silver: learn the gap between our data and the real spot price (once a minute)
@@ -513,7 +531,7 @@ public class SignalService extends Service {
             p.edit().putLong("scanMs_" + sym, nowMs).apply();
             done++;
             try {
-                Strategy.Result r = Strategy.evaluate(sym, true);
+                Strategy.Result r = v3Filter(Strategy.evaluate(sym, true));
                 process(c, r);
                 Alerts.checkLevels(c, sym, r.price);
                 p.edit().putString("scan_" + sym, scanText(r)).apply();

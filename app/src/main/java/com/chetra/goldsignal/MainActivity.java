@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
         fTitle.setPadding(0, dp(14), 0, dp(4));
         root.addView(fTitle);
         String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
+        String[] flab = {"V3 M5 XAU", "1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
         LinearLayout fr = null;
         for (int i = 0; i < fids.length; i++) {
             if (i % 3 == 0) {
@@ -1018,7 +1018,7 @@ public class MainActivity extends Activity {
             watchBtns[i].setBackgroundColor(Color.parseColor(on ? "#2A2A2A" : "#161616"));
         }
         String[] fids = {"v3", "f1", "f2", "f3", "f4", "f5", "sb"};
-        String[] flab = {"V3 M5", "1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
+        String[] flab = {"V3 M5 XAU", "1 London", "2 Trend", "3 Supertrend H1", "4 Donchian", "5 MA 20/50 M15", "6 Session v3"};
         for (int i = 0; i < fids.length; i++) {
             boolean on = Formulas.on(p, fids[i]);
             fBtns[i].setText((on ? "✓ " : "") + flab[i]);
