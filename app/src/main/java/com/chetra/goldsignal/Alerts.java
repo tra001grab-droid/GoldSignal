@@ -167,7 +167,7 @@ class Alerts {
         Notification n = b.setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
+                .setDefaults(Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH).build();
         ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, n);
         if (ringSecs > 0) SignalService.alarm(c, ringSecs);

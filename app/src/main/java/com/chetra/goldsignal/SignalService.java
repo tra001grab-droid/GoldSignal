@@ -24,7 +24,7 @@ public class SignalService extends Service {
     public static final String ACTION_OVERLAY_SHOW = "com.chetra.goldsignal.OVERLAY_SHOW";
     public static final String ACTION_OVERLAY_HIDE = "com.chetra.goldsignal.OVERLAY_HIDE";
     static final String CH_RUN = "running";
-    static final String CH_SIGNAL = "signals";
+    static final String CH_SIGNAL = "signals_quiet";   // the app plays its own alarm; channel stays silent
     static final int ID_RUN = 1;
     static final long INTERVAL_MS = 10_000;
 
@@ -131,8 +131,11 @@ public class SignalService extends Service {
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(
                 CH_RUN, "កំពុងតាមដាន", NotificationManager.IMPORTANCE_LOW));
-        nm.createNotificationChannel(new NotificationChannel(
-                CH_SIGNAL, "សញ្ញា Buy/Sell", NotificationManager.IMPORTANCE_HIGH));
+        NotificationChannel sig = new NotificationChannel(CH_SIGNAL, "សញ្ញា Buy/Sell", NotificationManager.IMPORTANCE_HIGH);
+        sig.setSound(null, null);          // no phone notification sound: Volume key stops the app's alarm fully
+        sig.enableVibration(false);
+        nm.createNotificationChannel(sig);
+        try { nm.deleteNotificationChannel("signals"); } catch (Exception ignored) { }
     }
 
     private void startAsForeground() {
@@ -482,7 +485,7 @@ public class SignalService extends Service {
         Notification n = b.setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
+                .setDefaults(Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH).build();
         ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).notify(990, n);
         if (d.state.equals("PENDING") || d.state.startsWith("ACTIVE") || d.state.equals("CLOSED_TIME")) alert(c);
@@ -815,7 +818,7 @@ public class SignalService extends Service {
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_LIGHTS)
+                .setDefaults(Notification.DEFAULT_LIGHTS)
                 .setPriority(Notification.PRIORITY_HIGH)
                 .build();
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
