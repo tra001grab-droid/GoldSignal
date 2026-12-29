@@ -325,6 +325,7 @@ class Formulas {
 
     static boolean on(android.content.SharedPreferences p, String id) {
         // after the 28/12 backtest only 3 and 5 are on by default
-        return p.getBoolean("f_" + id, !("f1".equals(id) || "f2".equals(id) || "f4".equals(id)));
+        if ("f1".equals(id) || "f2".equals(id) || "f4".equals(id)) return false;   // removed (29/12)
+        return p.getBoolean("f_" + id, true);
     }
 }
