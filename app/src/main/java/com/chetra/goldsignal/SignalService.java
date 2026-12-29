@@ -232,7 +232,7 @@ public class SignalService extends Service {
     static void scanFormulas(Context c) {
         SharedPreferences p = prefs(c);
         Formulas.tf = p.getString("ftf", "1h");
-        Formulas.f5tp = p.getFloat("f5_tp", 1.5f);
+        Formulas.f5tp = 2.0;   // TP fixed at 1:2
         if (!p.getBoolean("mig_v60", false))      // one time: keep only formulas 3 and 5
             p.edit().putBoolean("f_f1", false).putBoolean("f_f2", false).putBoolean("f_f4", false)
                     .putBoolean("f_f3", true).putBoolean("f_f5", true).putBoolean("mig_v60", true).apply();
@@ -585,7 +585,7 @@ public class SignalService extends Service {
     }
 
     /** XAUUSD near today's High / Low (server day): ring 5 s once; re-arm after price moves $5 away. */
-    static final double HL_NEAR = 4.0, HL_AWAY = 8.0;
+    static final double HL_NEAR = 2.0, HL_AWAY = 5.0;
 
     static void hiLoAlarm(Context c, SharedPreferences p, double px, double hi, double lo, String day) {
         if (!p.getBoolean("hl_on", true) || hi <= 0 || lo <= 0 || hi - lo < 10
@@ -633,18 +633,56 @@ public class SignalService extends Service {
     static void alarm5s(Context c) { alarm(c, 5); }
 
     /** Ring + vibrate for about `secs` seconds on the alarm channel. */
+    static volatile boolean alarmStop;
+
+    /** Ring + vibrate for about `secs` seconds on the alarm channel. Volume Up / Down stops it. */
     static void alarm(Context c, int secs) {
         SharedPreferences p = prefs(c);
         boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);
         int vol = p.getInt("vol", 80);
+        Context app = c.getApplicationContext();
+        alarmStop = false;
         new Thread(() -> {
-            if (vib) {
-                try {
+            android.os.Vibrator v = null;
+            android.media.AudioManager am = (android.media.AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            int st = android.media.AudioManager.STREAM_ALARM, old = -1;
+            android.media.ToneGenerator tg = null;
+            final android.media.session.MediaSession[] ms = new android.media.session.MediaSession[1];
+            android.content.BroadcastReceiver rcv = null;
+            Handler main = new Handler(android.os.Looper.getMainLooper());
+            try {
+                if (snd && vol > 0) {
+                    int want = Math.max(1, Math.round(am.getStreamMaxVolume(st) * vol / 100f));
+                    if (am.getStreamVolume(st) != want) { old = am.getStreamVolume(st); am.setStreamVolume(st, want, 0); }
+                }
+                // 1) volume keys go to an active "playing" session with its own volume control
+                main.post(() -> {
+                    try {
+                        android.media.session.MediaSession m = new android.media.session.MediaSession(app, "GoldSignalAlarm");
+                        m.setPlaybackToRemote(new android.media.VolumeProvider(
+                                android.media.VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+                            @Override public void onAdjustVolume(int direction) { alarmStop = true; }
+                        });
+                        m.setPlaybackState(new android.media.session.PlaybackState.Builder()
+                                .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build());
+                        m.setActive(true);
+                        ms[0] = m;
+                    } catch (Exception ignored) { }
+                });
+                Thread.sleep(300);
+                // 2) fallback: any volume change while ringing also stops it
+                rcv = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(Context x, Intent i) { alarmStop = true; }
+                };
+                android.content.IntentFilter fl = new android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+                if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(rcv, fl, Context.RECEIVER_EXPORTED);
+                else app.registerReceiver(rcv, fl);
+                if (vib) {
                     long[] pat = new long[2 * secs];
                     for (int k = 0; k < secs; k++) { pat[2 * k] = k == 0 ? 0 : 300; pat[2 * k + 1] = 700; }
-                    android.os.Vibrator v = Build.VERSION.SDK_INT >= 31
-                            ? ((android.os.VibratorManager) c.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
-                            : (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+                    v = Build.VERSION.SDK_INT >= 31
+                            ? ((android.os.VibratorManager) app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
+                            : (android.os.Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
                     if (v != null && v.hasVibrator()) {
                         if (Build.VERSION.SDK_INT >= 33)
                             v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1),
@@ -654,26 +692,20 @@ public class SignalService extends Service {
                                     new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
                         else v.vibrate(pat, -1);
                     }
-                } catch (Exception ignored) { }
-            }
-            if (snd && vol > 0) {
-                android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-                int st = android.media.AudioManager.STREAM_ALARM, old = -1;
-                android.media.ToneGenerator tg = null;
-                try {
-                    int want = Math.max(1, Math.round(am.getStreamMaxVolume(st) * vol / 100f));
-                    if (am.getStreamVolume(st) != want) { old = am.getStreamVolume(st); am.setStreamVolume(st, want, 0); }
-                    tg = new android.media.ToneGenerator(st, 100);
-                    long end = System.currentTimeMillis() + secs * 1000L;
-                    while (System.currentTimeMillis() < end) {
-                        tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
-                        Thread.sleep(500);
-                    }
-                } catch (Exception ignored) {
-                } finally {
-                    if (tg != null) tg.release();
-                    if (old >= 0) try { am.setStreamVolume(st, old, 0); } catch (Exception ignored) { }
                 }
+                if (snd && vol > 0) tg = new android.media.ToneGenerator(st, 100);
+                long end = System.currentTimeMillis() + secs * 1000L;
+                while (System.currentTimeMillis() < end && !alarmStop) {
+                    if (tg != null) tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
+                    for (int k = 0; k < 5 && !alarmStop; k++) Thread.sleep(100);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (tg != null) { try { tg.stopTone(); } catch (Exception ignored) { } tg.release(); }
+                if (v != null) try { v.cancel(); } catch (Exception ignored) { }
+                if (rcv != null) try { app.unregisterReceiver(rcv); } catch (Exception ignored) { }
+                main.post(() -> { if (ms[0] != null) { ms[0].setActive(false); ms[0].release(); } });
+                if (old >= 0) try { am.setStreamVolume(st, old, 0); } catch (Exception ignored) { }
             }
         }).start();
     }

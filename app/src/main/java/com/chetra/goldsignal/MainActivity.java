@@ -298,6 +298,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ltf = new LinearLayout.LayoutParams(-1, dp(48));
         ltf.topMargin = dp(6);
         root.addView(bTf, ltf);
+        bTf.setVisibility(View.GONE);   // TP fixed at 1:2
         tForm = text("", 12, MUTED, false);
         tForm.setLineSpacing(0, 1.3f);
         tForm.setPadding(0, dp(4), 0, 0);
@@ -1048,15 +1049,15 @@ public class MainActivity extends Activity {
         bPin.setText((pinOn ? "✓ " : "") + "🕯 រោទ៍ទៀនច្រានចោល (pin bar) M15 / H1: " + (pinOn ? "បើក" : "បិទ"));
         bPin.setTextColor(pinOn ? GOLD : MUTED);
         boolean hlOn = p.getBoolean("hl_on", true);
-        bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$4) រោទ៍ 15 វិនាទី: " + (hlOn ? "បើក" : "បិទ"));
+        bHL.setText((hlOn ? "✓ " : "") + "⏰ XAUUSD ជិត High / Low ថ្ងៃនេះ (±$2) រោទ៍ 15 វិនាទី · ចុច Volume ដើម្បីឈប់: " + (hlOn ? "បើក" : "បិទ"));
         bHL.setTextColor(hlOn ? GOLD : MUTED);
         boolean mmOn = p.getBoolean("mm_on", true);
         float mmMid = p.getFloat("mm_mid", 0);
-        bMM.setText((mmOn ? "✓ " : "") + "📐 XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) រោទ៍ 15 វិនាទី: " + (mmOn ? "បើក" : "បិទ")
+        bMM.setText((mmOn ? "✓ " : "") + "📐 XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) រោទ៍ 15 វិនាទី · ចុច Volume ដើម្បីឈប់: " + (mmOn ? "បើក" : "បិទ")
                 + (mmOn && mmMid > 0 ? String.format(Locale.US, "\nកណ្តាលឥឡូវ ≈ %.2f", mmMid) : ""));
         bMM.setTextColor(mmOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
-        tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$4" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
+        tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$2" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
         StringBuilder lsb = new StringBuilder();
         for (String ls : Syms.names()) {
             String lvs = p.getString("lv_" + ls, "");

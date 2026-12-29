@@ -55,7 +55,7 @@ class Formulas {
     }
 
     /** TP of formula 5 as a multiple of its SL (1, 1.5 or 2), chosen in the app. */
-    static volatile double f5tp = 1.5;
+    static volatile double f5tp = 2.0;
 
     static long life(String id) { return tfMs(tfOf(id)); }
 
