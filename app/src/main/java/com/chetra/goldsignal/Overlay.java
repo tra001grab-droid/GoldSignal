@@ -414,6 +414,11 @@ public class Overlay {
                 if (sg > 0) buy = true; else if (sg < 0) sell = true;
                 if (sg != 0) at = Math.max(at, prefs.getLong("sigMs_" + k, 0));
             }
+            String sc = prefs.getString("scan_" + sym, "");          // V3 M5
+            if (prefs.getBoolean("f_v3", true)) {
+                if (sc.endsWith("BUY")) buy = true; else if (sc.endsWith("SELL")) sell = true;
+                if (sc.endsWith("BUY") || sc.endsWith("SELL")) at = Math.max(at, prefs.getLong("sigMs_" + sym, 0));
+            }
             int bgc = buy && sell ? Color.parseColor("#7A5C00") : buy ? Color.parseColor("#1B5E20")
                     : sell ? Color.parseColor("#8E1C1C") : Color.parseColor("#333333");
             GradientDrawable cb = new GradientDrawable();
