@@ -164,12 +164,18 @@ class Alerts {
         PendingIntent open = PendingIntent.getActivity(c, id, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(c, SignalService.CH_SIGNAL) : new Notification.Builder(c);
-        Notification n = b.setContentTitle(title).setContentText(text)
+        b.setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(R.drawable.ic_launcher).setContentIntent(open).setAutoCancel(true)
                 .setDefaults(Notification.DEFAULT_LIGHTS)
-                .setPriority(Notification.PRIORITY_HIGH).build();
-        ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, n);
+                .setPriority(Notification.PRIORITY_HIGH);
+        if (ringSecs > 0) {
+            PendingIntent stop = PendingIntent.getBroadcast(c, 9000 + id,
+                    new Intent(c, StopAlarmReceiver.class), fl | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(new Notification.Action.Builder(null, "⏹ ឈប់រោទ៍", stop).build());
+            b.setDeleteIntent(stop);       // swiping the notification away also stops it
+        }
+        ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, b.build());
         if (ringSecs > 0) SignalService.alarm(c, ringSecs);
         else SignalService.alert(c);
     }

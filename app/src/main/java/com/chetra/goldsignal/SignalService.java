@@ -654,7 +654,7 @@ public class SignalService extends Service {
     static void alarm5s(Context c) { alarm(c, 5); }
 
     /** Ring + vibrate for about `secs` seconds on the alarm channel. */
-    static volatile boolean alarmStop;
+    static volatile boolean alarmStop, alarmRunning;
 
     /** Ring + vibrate for about `secs` seconds on the alarm channel. Volume Up / Down stops it. */
     static void alarm(Context c, int secs) {
@@ -662,36 +662,35 @@ public class SignalService extends Service {
         boolean vib = p.getBoolean("vib_on", true), snd = p.getBoolean("sound_on", true);
         int vol = p.getInt("vol", 80);
         Context app = c.getApplicationContext();
+        if (alarmRunning) return;          // one alarm at a time
+        alarmRunning = true;
         alarmStop = false;
         new Thread(() -> {
             android.os.Vibrator v = null;
             android.media.AudioManager am = (android.media.AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
             int st = android.media.AudioManager.STREAM_ALARM, old = -1;
             android.media.ToneGenerator tg = null;
-            final android.media.session.MediaSession[] ms = new android.media.session.MediaSession[1];
+            android.database.ContentObserver obs = null;
             android.content.BroadcastReceiver rcv = null;
             Handler main = new Handler(android.os.Looper.getMainLooper());
             try {
                 if (snd && vol > 0) {
-                    int want = Math.max(1, Math.round(am.getStreamMaxVolume(st) * vol / 100f));
+                    int mx = am.getStreamMaxVolume(st);
+                    int want = Math.min(mx - 1, Math.max(1, Math.round(mx * vol / 100f)));   // below max: Volume Up still registers
                     if (am.getStreamVolume(st) != want) { old = am.getStreamVolume(st); am.setStreamVolume(st, want, 0); }
                 }
-                // 1) volume keys go to an active "playing" session with its own volume control
-                main.post(() -> {
-                    try {
-                        android.media.session.MediaSession m = new android.media.session.MediaSession(app, "GoldSignalAlarm");
-                        m.setPlaybackToRemote(new android.media.VolumeProvider(
-                                android.media.VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
-                            @Override public void onAdjustVolume(int direction) { alarmStop = true; }
-                        });
-                        m.setPlaybackState(new android.media.session.PlaybackState.Builder()
-                                .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build());
-                        m.setActive(true);
-                        ms[0] = m;
-                    } catch (Exception ignored) { }
-                });
                 Thread.sleep(300);
-                // 2) fallback: any volume change while ringing also stops it
+                // any volume change (Volume Up or Down) while ringing stops it — two ways to hear it
+                final int[] ss = {android.media.AudioManager.STREAM_ALARM, android.media.AudioManager.STREAM_MUSIC,
+                        android.media.AudioManager.STREAM_RING, android.media.AudioManager.STREAM_NOTIFICATION};
+                final int[] v0 = new int[ss.length];
+                for (int k = 0; k < ss.length; k++) v0[k] = am.getStreamVolume(ss[k]);
+                obs = new android.database.ContentObserver(main) {
+                    @Override public void onChange(boolean self) {
+                        for (int k = 0; k < ss.length; k++) if (am.getStreamVolume(ss[k]) != v0[k]) alarmStop = true;
+                    }
+                };
+                app.getContentResolver().registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, obs);
                 rcv = new android.content.BroadcastReceiver() {
                     @Override public void onReceive(Context x, Intent i) { alarmStop = true; }
                 };
@@ -725,7 +724,8 @@ public class SignalService extends Service {
                 if (tg != null) { try { tg.stopTone(); } catch (Exception ignored) { } tg.release(); }
                 if (v != null) try { v.cancel(); } catch (Exception ignored) { }
                 if (rcv != null) try { app.unregisterReceiver(rcv); } catch (Exception ignored) { }
-                main.post(() -> { if (ms[0] != null) { ms[0].setActive(false); ms[0].release(); } });
+                if (obs != null) try { app.getContentResolver().unregisterContentObserver(obs); } catch (Exception ignored) { }
+                alarmRunning = false;
                 if (old >= 0) try { am.setStreamVolume(st, old, 0); } catch (Exception ignored) { }
             }
         }).start();
