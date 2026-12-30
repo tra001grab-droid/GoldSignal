@@ -271,10 +271,7 @@ public class SignalService extends Service {
                 try {
                     Strategy.Result r = Formulas.evaluate(sym, id);
                     // ring only when H1 and H4 trends agree with the signal; otherwise it is not a signal
-                    // formula 5 (MA20 × MA50) always rings on the cross; against the trend it is only marked ⚠
-                    if (r.signal != 0 && "f5".equals(id) && !Formulas.trendOk(sym, r.signal)) {
-                        r.against = true;
-                    } else if (r.signal != 0 && !Formulas.trendOk(sym, r.signal)) {
+                    if (r.signal != 0 && !Formulas.trendOk(sym, r.signal)) {
                         p.edit().putString("fblk_" + k, new SimpleDateFormat("HH:mm", Locale.US).format(new Date())
                                 + " " + (r.signal > 0 ? "BUY" : "SELL") + " ✗ H1/H4").apply();
                         r.signal = 0;
@@ -580,7 +577,7 @@ public class SignalService extends Service {
             // only a STRONG opposite vote (-4/5 or -5/5) silences it; -3/5 still rings
             int ana = 0, votes = 0;
             try { Strategy.Result ar = Formulas.analyze(sym); ana = ar.signal; votes = ar.trend; } catch (Exception ignored) { }
-            boolean disagree = votes * r.signal <= -4 && !"f5".equals(r.formula);   // 5 rings on every cross
+            boolean disagree = votes * r.signal <= -4;
             String line = String.format(Locale.US,
                     "%s  %s %s (%s)  SL -%s  TP +%s",
                     new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date()),
@@ -589,7 +586,6 @@ public class SignalService extends Service {
             String hist = p.getString("history", "");
             String[] old = hist.isEmpty() ? new String[0] : hist.split("\n");
             if (disagree) line += "  🔕 📷 " + (votes > 0 ? "BUY" : "SELL") + " " + (votes > 0 ? "+" : "") + votes + "/5 មិនស្រប · មិនរោទ៍";
-            if (r.against) line += "  ⚠ ផ្ទុយនិន្នាការ H1/H4";
             StringBuilder sb = new StringBuilder(line);
             for (int i = 0; i < Math.min(old.length, 29); i++) sb.append("\n").append(old[i]);
             p.edit().putString("history", sb.toString()).apply();
@@ -811,7 +807,7 @@ public class SignalService extends Service {
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", r.sym)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent open = PendingIntent.getActivity(c, nid, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);
-        String text = (r.against ? "⚠ ផ្ទុយនិន្នាការ H1/H4 · ប្រយ័ត្ន\n" : "") + String.format(Locale.US,
+        String text = String.format(Locale.US,
                 "SL ចម្ងាយ %s · TP ចម្ងាយ %s ពីតម្លៃចូលក្នុង MT5",
                 Strategy.dist(r.sym, r.slDist), Strategy.dist(r.sym, r.tpDist));
         String fname = r.formula == null ? "V3 M5 (" + r.kind + ")"
