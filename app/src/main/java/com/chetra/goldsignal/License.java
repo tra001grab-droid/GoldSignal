@@ -21,8 +21,8 @@ import java.nio.charset.StandardCharsets;
  *   /codes/CODE = {active, note, created, device, deviceName, boundAt}
  */
 final class License {
-    static final String API_KEY = "__FB_API_KEY__";
-    static final String DB_URL = "__FB_DB_URL__";            // https://xxx.firebasedatabase.app
+    static final String API_KEY = "AIzaSyAAOWWyEWFwMdv6Qw0WaOyS_lYriZiPm80";
+    static final String DB_URL = "https://gold-signal-license-default-rtdb.asia-southeast1.firebasedatabase.app";            // https://xxx.firebasedatabase.app
     static final long GRACE_MS = 24 * 3600_000L;              // offline: keep working 1 day
     static final long CHECK_MS = 30 * 60_000L;                // online check every 30 min
 

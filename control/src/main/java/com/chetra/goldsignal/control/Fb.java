@@ -14,8 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 /** Firebase REST for the admin (email + password sign-in). Same project as Gold Signal. */
 final class Fb {
-    static final String API_KEY = "__FB_API_KEY__";
-    static final String DB_URL = "__FB_DB_URL__";
+    static final String API_KEY = "AIzaSyAAOWWyEWFwMdv6Qw0WaOyS_lYriZiPm80";
+    static final String DB_URL = "https://gold-signal-license-default-rtdb.asia-southeast1.firebasedatabase.app";
     static final String ADMIN_EMAIL = "admin@goldsignal.app";
 
     private Fb() { }
