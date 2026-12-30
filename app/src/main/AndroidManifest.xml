@@ -33,6 +33,10 @@
         </activity>
 
         <activity
+            android:name=".LicenseActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".OpenMt5Activity"
             android:exported="false"
             android:excludeFromRecents="true"

@@ -37,7 +37,7 @@ public class SignalService extends Service {
 
     /** Start monitoring if the user had it on (after update, reboot or app open). */
     static void ensureRunning(Context c) {
-        if (alive || !prefs(c).getBoolean("want_run", false)) return;
+        if (alive || !prefs(c).getBoolean("want_run", false) || !License.ok(c)) return;
         try {
             Intent i = new Intent(c, SignalService.class);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
@@ -49,6 +49,11 @@ public class SignalService extends Service {
     private final Runnable loop = new Runnable() {
         @Override
         public void run() {
+            if (!License.check(SignalService.this, false)) {   // code paused / moved / offline > 1 day
+                prefs(SignalService.this).edit().putBoolean("want_run", false).apply();
+                stopSelf();
+                return;
+            }
             check(SignalService.this);
             scanAll(SignalService.this);
             scanFormulas(SignalService.this);

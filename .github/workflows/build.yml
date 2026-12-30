@@ -27,10 +27,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GoldSignal-v${{ env.VER }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            control/build/outputs/apk/debug/*.apk
       - name: Save APK to the "builds" branch
         run: |
-          mkdir /tmp/out && cp app/build/outputs/apk/debug/*.apk /tmp/out/
+          mkdir /tmp/out && cp app/build/outputs/apk/debug/*.apk control/build/outputs/apk/debug/*.apk /tmp/out/
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git fetch origin builds || true

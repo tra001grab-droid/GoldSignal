@@ -62,6 +62,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!License.ok(this)) {                       // code required (first run / paused / other device)
+            startActivity(new Intent(this, LicenseActivity.class));
+            finish();
+            return;
+        }
+        new Thread(() -> {                             // re-check online; lock right away if paused
+            if (!License.check(this, true)) runOnUiThread(() -> {
+                SignalService.prefs(this).edit().putBoolean("want_run", false).apply();
+                stopService(new Intent(this, SignalService.class));
+                startActivity(new Intent(this, LicenseActivity.class));
+                finish();
+            });
+        }).start();
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
