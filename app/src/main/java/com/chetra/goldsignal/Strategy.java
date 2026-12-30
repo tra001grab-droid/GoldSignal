@@ -33,6 +33,7 @@ public class Strategy {
     }
 
     static class Result {
+        boolean against;   // formula 5 signal that goes against the H1/H4 trend (still rings)
         long barTime;          // open time of the last CLOSED M5 bar
         double price;          // latest price
         int trend;             // 1 up, -1 down, 0 neutral
