@@ -660,6 +660,7 @@ public class SignalService extends Service {
 
     /** Ring + vibrate for about `secs` seconds on the alarm channel. */
     static volatile boolean alarmStop, alarmRunning;
+    static volatile String alarmTitle = "", alarmText = "";
 
     /** Ring + vibrate for about `secs` seconds on the alarm channel. Volume Up / Down stops it. */
     static void alarm(Context c, int secs) {
@@ -670,6 +671,11 @@ public class SignalService extends Service {
         if (alarmRunning) return;          // one alarm at a time
         alarmRunning = true;
         alarmStop = false;
+        try {   // full-screen stop page: turns the screen on, catches Volume Up / Down even when the screen was off
+            app.startActivity(new Intent(app, AlarmActivity.class)
+                    .putExtra("title", alarmTitle).putExtra("text", alarmText)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION));
+        } catch (Exception ignored) { }
         new Thread(() -> {
             android.os.Vibrator v = null;
             android.media.AudioManager am = (android.media.AudioManager) app.getSystemService(Context.AUDIO_SERVICE);

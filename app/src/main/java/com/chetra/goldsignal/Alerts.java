@@ -159,6 +159,7 @@ class Alerts {
     /** ringSecs > 0: ring + vibrate that many seconds; 0: the short beep. */
     static void notify(Context c, int id, String sym, String title, String text, int ringSecs) {
         SignalService.createChannels(c);
+        if (ringSecs > 0) { SignalService.alarmTitle = title; SignalService.alarmText = text; }
         int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         Intent oi = new Intent(c, OpenMt5Activity.class).putExtra("sym", sym).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent open = PendingIntent.getActivity(c, id, oi, fl | PendingIntent.FLAG_UPDATE_CURRENT);

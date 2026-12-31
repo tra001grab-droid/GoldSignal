@@ -33,6 +33,15 @@
         </activity>
 
         <activity
+            android:name=".AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=".alarm" />
+
+        <activity
             android:name=".LicenseActivity"
             android:exported="false" />
 
