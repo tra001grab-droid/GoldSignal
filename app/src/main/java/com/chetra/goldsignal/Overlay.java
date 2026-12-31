@@ -62,12 +62,16 @@ public class Overlay {
     private TextView bubbleView;
     private WindowManager.LayoutParams lpB;
     private long lastTap;
-    private final Runnable singleTap = () -> {
+    private final Runnable singleTap = new Runnable() {
+        @Override public void run() { toggleCompact(); }
+    };
+
+    private void toggleCompact() {
         compact = !compact;
         prefs.edit().putBoolean("ov_compact", compact).apply();
         applyMode();
         render();
-    };
+    }
     private boolean compact;
     private String fgPkg = null;
     private long lastQuery = 0;
