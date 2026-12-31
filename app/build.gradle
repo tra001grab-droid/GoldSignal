@@ -10,8 +10,8 @@ android {
         applicationId "com.chetra.goldsignal"
         minSdk 24
         targetSdk 34
-        versionCode 68
-        versionName "7.7"
+        versionCode 69
+        versionName "7.8"
     }
 
     compileOptions {

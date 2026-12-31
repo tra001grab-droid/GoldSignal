@@ -271,6 +271,20 @@ class Formulas {
         int sum = 0;
         for (int x : v) sum += x;
         r.signal = sum >= 3 ? 1 : sum <= -3 ? -1 : 0;
+        // right now: last closed M15 candle vs its EMA20, plus RSI M5. The trend votes are slow;
+        // during a pullback against the trend, say "wait" instead of BUY/SELL.
+        double[] m20 = Strategy.ema(m15.c, 20);
+        int now = m15.c[j] > m20[j] && rs >= 50 ? 1 : m15.c[j] < m20[j] && rs <= 50 ? -1 : 0;
+        if (r.signal > 0 && now < 0) {
+            r.signal = 0;
+            r.note = "និន្នាការឡើង ↑ · តែឥឡូវកំពុងធ្លាក់ ↓ · រង់ចាំ កុំ BUY ពេលនេះ";
+        } else if (r.signal < 0 && now > 0) {
+            r.signal = 0;
+            r.note = "និន្នាការចុះ ↓ · តែឥឡូវកំពុងឡើង ↑ · រង់ចាំ កុំ SELL ពេលនេះ";
+        } else if (r.signal != 0 && now == 0) {
+            r.signal = 0;
+            r.note = (sum > 0 ? "និន្នាការឡើង ↑" : "និន្នាការចុះ ↓") + " · ឥឡូវមិនច្បាស់ · រង់ចាំ";
+        }
         // overstretched: don't chase a move that has already run too far
         if (r.signal < 0 && rs < 30) {
             r.signal = 0;
@@ -289,6 +303,7 @@ class Formulas {
         StringBuilder sb = new StringBuilder();
         for (int q = 0; q < 5; q++) sb.append(q > 0 ? " " : "").append(nm[q]).append(v[q] > 0 ? "↑" : v[q] < 0 ? "↓" : "–");
         sb.append(String.format(java.util.Locale.US, " %.0f", rs));   // RSI value, e.g. "RSI↓ 38"
+        sb.append(" · ឥឡូវ").append(now > 0 ? "↑" : now < 0 ? "↓" : "–");
         r.kind = sb.toString();
         return r;
     }
