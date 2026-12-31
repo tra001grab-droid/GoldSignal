@@ -597,6 +597,12 @@ public class SignalService extends Service {
             if (!disagree) {
                 notifySignal(c, side, r);
                 alert(c);
+                if (p.getBoolean("jump_mt5", true)) {     // bring MT5 to the front over any app, window on this symbol
+                    try {
+                        c.getApplicationContext().startActivity(new Intent(c, OpenMt5Activity.class)
+                                .putExtra("sym", r.sym).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (Exception ignored) { }
+                }
             }
         }
         return blocked;

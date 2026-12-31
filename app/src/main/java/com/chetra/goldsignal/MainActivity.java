@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private TextView tSB, tLv, tLvTitle, tRE, tPV;
     private EditText eHi, eLo, eAtr;
     private String filledAtr = "";
-    private Button bPin, bHL, bMM;
+    private Button bPin, bHL, bMM, bJump;
     private TextView tForm;
     private Button bTf;
     private final Button[] watchBtns = new Button[Syms.names().length];
@@ -349,6 +349,16 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lmm = new LinearLayout.LayoutParams(-1, dp(56));
         lmm.topMargin = dp(4);
         root.addView(bMM, lmm);
+        bJump = button("", Color.parseColor("#2A2A2A"), Color.WHITE);
+        bJump.setTextSize(13);
+        bJump.setOnClickListener(v -> {
+            SharedPreferences sp = SignalService.prefs(this);
+            sp.edit().putBoolean("jump_mt5", !sp.getBoolean("jump_mt5", true)).apply();
+            render();
+        });
+        LinearLayout.LayoutParams lj = new LinearLayout.LayoutParams(-1, dp(56));
+        lj.topMargin = dp(4);
+        root.addView(bJump, lj);
         tLvTitle = text("", 13, Color.WHITE, true);
         tLvTitle.setPadding(0, dp(8), 0, 0);
         root.addView(tLvTitle);
@@ -1069,6 +1079,9 @@ public class MainActivity extends Activity {
         bMM.setText((mmOn ? "✓ " : "") + "📐 XAUUSD ប៉ះកណ្តាល MA20 / MA50 (M15) រោទ៍ 15 វិនាទី: " + (mmOn ? "បើក" : "បិទ")
                 + (mmOn && mmMid > 0 ? String.format(Locale.US, "\nកណ្តាលឥឡូវ ≈ %.2f", mmMid) : ""));
         bMM.setTextColor(mmOn ? GOLD : MUTED);
+        boolean jOn = p.getBoolean("jump_mt5", true);
+        bJump.setText((jOn ? "✓ " : "") + "📲 មានសញ្ញា BUY / SELL → បើក MT5 ពីលើ app ផ្សេងភ្លាម: " + (jOn ? "បើក" : "បិទ"));
+        bJump.setTextColor(jOn ? GOLD : MUTED);
         String lvSym = p.getString("sym", "XAUUSD");
         tLvTitle.setText("🔔 រោទ៍ 5 វិនាទី ពេលតម្លៃ " + lvSym + ("XAUUSD".equals(lvSym) ? " ជិតកម្រិត ±$2" : " ប៉ះកម្រិត") + " (វាយច្រើនបាន ដោយក្បៀស · ទុកទទេ = លុប)");
         StringBuilder lsb = new StringBuilder();
