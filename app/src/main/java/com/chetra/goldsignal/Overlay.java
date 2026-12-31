@@ -57,6 +57,17 @@ public class Overlay {
 
     private boolean wanted = false;    // user wants the window on
     private boolean attached = false;  // window currently added to the screen
+    // bubble: double-tap the top bar to shrink the window into a small round button
+    private boolean bubble;
+    private TextView bubbleView;
+    private WindowManager.LayoutParams lpB;
+    private long lastTap;
+    private final Runnable singleTap = () -> {
+        compact = !compact;
+        prefs.edit().putBoolean("ov_compact", compact).apply();
+        applyMode();
+        render();
+    };
     private boolean compact;
     private String fgPkg = null;
     private long lastQuery = 0;
@@ -100,7 +111,7 @@ public class Overlay {
     private void attach() {
         if (attached) return;
         try {
-            wm.addView(root, lp);
+            if (bubble) wm.addView(bubbleView, lpB); else wm.addView(root, lp);
             attached = true;
         } catch (Exception ignored) {
         }
@@ -108,8 +119,70 @@ public class Overlay {
 
     private void detach() {
         if (!attached) return;
-        try { wm.removeView(root); } catch (Exception ignored) {}
+        try { wm.removeView(bubble ? bubbleView : root); } catch (Exception ignored) {}
         attached = false;
+    }
+
+    private void setBubble(boolean on) {
+        if (on == bubble) return;
+        boolean was = attached;
+        detach();
+        bubble = on;
+        prefs.edit().putBoolean("ov_bubble", on).apply();
+        if (was) attach();
+        if (!on) { applyMode(); render(); } else updateBubble();
+    }
+
+    private void buildBubble() {
+        bubbleView = tv("⠿", 18, Color.BLACK, true);
+        bubbleView.setGravity(Gravity.CENTER);
+        int type = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        lpB = new WindowManager.LayoutParams(dp(56), dp(56), type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                PixelFormat.TRANSLUCENT);
+        lpB.gravity = Gravity.TOP | Gravity.START;
+        lpB.x = prefs.getInt("ob_x", dp(8));
+        lpB.y = prefs.getInt("ob_y", dp(200));
+        bubbleView.setOnTouchListener(new View.OnTouchListener() {
+            int sx, sy; float tx, ty; boolean moved;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        sx = lpB.x; sy = lpB.y; tx = e.getRawX(); ty = e.getRawY(); moved = false; return true;
+                    case MotionEvent.ACTION_MOVE:
+                        int dx = (int) (e.getRawX() - tx), dy = (int) (e.getRawY() - ty);
+                        if (Math.abs(dx) > dp(5) || Math.abs(dy) > dp(5)) moved = true;
+                        if (moved) {
+                            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+                            lpB.x = Math.max(0, Math.min(sx + dx, dm.widthPixels - lpB.width));
+                            lpB.y = Math.max(statusBar(), Math.min(sy + dy, dm.heightPixels - lpB.height - dp(48)));
+                            if (attached) wm.updateViewLayout(bubbleView, lpB);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (moved) prefs.edit().putInt("ob_x", lpB.x).putInt("ob_y", lpB.y).apply();
+                        else setBubble(false);           // tap: open the window again
+                        return true;
+                }
+                return false;
+            }
+        });
+        updateBubble();
+    }
+
+    /** Bubble colour = current signal: green BUY, red SELL, gold none. */
+    private void updateBubble() {
+        if (bubbleView == null) return;
+        int sig = prefs.getInt("signal", 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(sig > 0 ? GREEN : sig < 0 ? RED : GOLD);
+        g.setStroke(dp(2), Color.parseColor("#1A1A1A"));
+        bubbleView.setBackground(g);
+        bubbleView.setText(sig > 0 ? "B" : sig < 0 ? "S" : "G");
+        bubbleView.setTextColor(sig != 0 ? Color.WHITE : Color.BLACK);
     }
 
     /** Show only while MT5 is in front (when usage access is granted). */
@@ -152,6 +225,7 @@ public class Overlay {
     // ---------------- build ----------------
     private void build() {
         compact = prefs.getBoolean("ov_compact", false);
+        bubble = prefs.getBoolean("ov_bubble", false);
 
         root = new FrameLayout(ctx);
         bg = new GradientDrawable();
@@ -187,7 +261,7 @@ public class Overlay {
         tSym.setOnClickListener(v -> {
             colorPicker();
             picker.setVisibility(picker.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            if (attached) wm.updateViewLayout(root, lp);
+            if (attached && !bubble) wm.updateViewLayout(root, lp);
         });
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(24));
         sl.rightMargin = dp(6);
@@ -219,7 +293,7 @@ public class Overlay {
                 picker.setVisibility(View.GONE);
                 SignalService.setSym(ctx, nm);
                 render();
-                if (attached) wm.updateViewLayout(root, lp);
+                if (attached && !bubble) wm.updateViewLayout(root, lp);
             });
             c.setMinHeight(dp(28));
             c.setLineSpacing(0, 0.9f);
@@ -338,7 +412,7 @@ public class Overlay {
                         lp.width = Math.max(dp(160), Math.min(maxW, (int) (sw * total)));
                         scaleText();
                         clamp();
-                        if (attached) wm.updateViewLayout(root, lp);
+                        if (attached && !bubble) wm.updateViewLayout(root, lp);
                         return true;
                     }
 
@@ -368,6 +442,7 @@ public class Overlay {
         lp.y = prefs.getInt("ov_y", dp(150));
         clamp();
         applyMode();
+        buildBubble();
     }
 
     private TextView copyChip(int color) {
@@ -460,7 +535,7 @@ public class Overlay {
                 tShot.setText(prefs.getBoolean("an_auto", true) ? "🔄 Auto" : "📷 វិភាគ");
                 if (m != null && !prefs.getBoolean("an_auto", true)) android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show();
                 render();
-                if (attached) wm.updateViewLayout(root, lp);
+                if (attached && !bubble) wm.updateViewLayout(root, lp);
             });
         }).start();
     }
@@ -476,7 +551,7 @@ public class Overlay {
         rowCopy.setVisibility(prefs.getInt("signal", 0) != 0 ? View.VISIBLE : View.GONE);
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         scaleText();
-        if (attached) wm.updateViewLayout(root, lp);
+        if (attached && !bubble) wm.updateViewLayout(root, lp);
     }
 
     /** Text grows / shrinks with the window width. */
@@ -504,6 +579,17 @@ public class Overlay {
     // ---------------- content ----------------
     void render() {
         if (!attached) return;
+        if (bubble) {                                   // small round button: colour only; a new signal opens the window
+            updateBubble();
+            int bs = prefs.getInt("signal", 0);
+            String bk = bs == 0 ? "" : prefs.getString("rsym", "") + bs + prefs.getString("showKind", "");
+            if (!bk.equals(lastSigKey)) {
+                boolean fresh = !bk.isEmpty() && !lastSigKey.equals("init");
+                lastSigKey = bk;
+                if (fresh) setBubble(false);
+            }
+            return;
+        }
         String checked = prefs.getString("checked", "");
         String sym = prefs.getString("sym", "XAUUSD");
         tSym.setText(sym + " ⇄");
@@ -682,17 +768,22 @@ public class Overlay {
                         lp.x = sx + dx;
                         lp.y = sy + dy;
                         clamp();
-                        if (attached) wm.updateViewLayout(root, lp);
+                        if (attached && !bubble) wm.updateViewLayout(root, lp);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (moved) {
                         prefs.edit().putInt("ov_x", lp.x).putInt("ov_y", lp.y).apply();
                     } else {
-                        compact = !compact;
-                        prefs.edit().putBoolean("ov_compact", compact).apply();
-                        applyMode();
-                        render();
+                        long t = System.currentTimeMillis();
+                        if (t - lastTap < 350) {                // double tap: shrink to the round button
+                            main.removeCallbacks(singleTap);
+                            lastTap = 0;
+                            setBubble(true);
+                        } else {                                // single tap: compact / full (after a short wait)
+                            lastTap = t;
+                            main.postDelayed(singleTap, 350);
+                        }
                     }
                     return true;
             }
